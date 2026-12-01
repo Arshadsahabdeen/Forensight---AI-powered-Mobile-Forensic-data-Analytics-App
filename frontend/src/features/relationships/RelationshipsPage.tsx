@@ -14,7 +14,7 @@ export default function RelationshipsPage() {
         actions={<CasePicker value={caseId} onChange={select} className="w-72" />} />
       {!caseId && <Card><EmptyState icon={<GitBranch className="h-6 w-6" />} title="Select a case" description="Choose a case to explore its relationships." /></Card>}
       {caseId && detail.isLoading && <Skeleton className="h-96" />}
-      {caseId && detail.data && <RelationshipExplorer caseId={caseId} devices={detail.data.devices} />}
+      {caseId && detail.data && <RelationshipExplorer key={caseId} caseId={caseId} allowComparison devices={detail.data.devices} />}
       {caseId && detail.isError && <Card><EmptyState title="This case is not available" description="It may not exist or you may not have access." /></Card>}
     </>
   );

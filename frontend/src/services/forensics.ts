@@ -113,6 +113,8 @@ export async function uploadEvidenceFile(caseId: number, file: File, deviceId?: 
 }
 export const getEvidenceFiles = async (caseId: number) => (await api.get<EvidenceFile[]>(`/cases/${caseId}/evidence-files`)).data;
 export const verifyEvidenceFile = async (id: number) => (await api.post<Verification>(`/evidence-files/${id}/verify`)).data;
+export const recordCustodyTransfer = (id: number, recipient: string, reference: string) =>
+  api.post(`/evidence-files/${id}/custody/transfers`, { recipient, reference });
 export const getCustody = async (id: number) => (await api.get<CustodyEvent[]>(`/evidence-files/${id}/custody`)).data;
 export const getJobs = async (params: { caseId?: number; status?: string; page: number; size: number }) =>
   (await api.get<JobPage>('/processing/jobs', { params: compact(params) })).data;
@@ -134,7 +136,7 @@ export interface TimelineQuery {
   size: number;
 }
 export const getTimeline = async (params: TimelineQuery) => (await api.get<TimelineResponse>('/timeline', { params: compact(params) })).data;
-export const getCorrelations = async (caseId: number, params: { deviceId?: number; includeEvents?: boolean; windowMinutes?: number }) =>
+export const getCorrelations = async (caseId: number, params: { deviceId?: number; includeEvents?: boolean; windowMinutes?: number; compareCaseIds?: string }) =>
   (await api.get<CorrelationGraph>(`/cases/${caseId}/correlations`, { params: compact(params) })).data;
 
 // ---------- workspace

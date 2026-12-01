@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,16 +37,38 @@ public class RelationshipGraphService {
     }
 
     @Transactional(readOnly = true)
-    public RelationshipGraphDto buildCaseGraph(Long caseId, Long deviceId, boolean includeEvents, int windowMinutes,
+    public RelationshipGraphDto buildCaseGraph(Long caseId, List<Long> compareCaseIds, Long deviceId, boolean includeEvents, int windowMinutes,
                                                int maxEntities, Authentication authentication) {
-        caseAccessService.requireViewable(caseId, authentication);
+        if (compareCaseIds != null && compareCaseIds.size() > 9) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at most nine comparison cases");
+        }
+        var cases = new LinkedHashSet<Long>();
+        cases.add(caseId);
+        if (compareCaseIds != null) {
+            cases.addAll(compareCaseIds);
+        }
+        for (Long selectedCase : cases) {
+            if (selectedCase == null || selectedCase <= 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid case ID");
+            }
+            caseAccessService.requireViewable(selectedCase, authentication);
+        }
         if (windowMinutes < 0 || windowMinutes > 24 * 60) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "windowMinutes must be between 0 and 1440");
         }
         if (maxEntities < 10 || maxEntities > 2000) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "maxEntities must be between 10 and 2000");
         }
-        List<Evidence> evidence = evidenceRepository.findAllForCase(caseId);
+        if (cases.size() > 1 && deviceId != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select all devices when comparing cases");
+        }
+        if (cases.size() > 1 && evidenceRepository.countForCases(cases) > 2500) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cross-case comparison supports up to 2500 evidence records");
+        }
+        List<Evidence> evidence = new ArrayList<>();
+        for (Long selectedCase : cases) {
+            evidence.addAll(evidenceRepository.findAllForCase(selectedCase));
+        }
         if (deviceId != null) {
             evidence = evidence.stream().filter(e -> Objects.equals(e.getDevice().getId(), deviceId)).toList();
         }

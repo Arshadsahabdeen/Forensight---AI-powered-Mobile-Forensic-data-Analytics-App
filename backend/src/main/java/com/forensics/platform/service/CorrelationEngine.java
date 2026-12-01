@@ -39,6 +39,8 @@ public final class CorrelationEngine {
             new Rule("ADDRESS_BOOK_ENTRY", VERIFIED, "A contact record stores the name together with the identifier. Shows how a device user labelled the identifier; not proof of identity."),
             new Rule("RECORD_LABEL", VERIFIED, "A non-contact record labels the identifier with a contact name."),
             new Rule("OBSERVED_ON_DEVICE", VERIFIED, "The identifier, name or location appears in records extracted from the device."),
+            new Rule("POSSIBLE_IDENTITY_LINK", INFERRED, "Independent identifiers occur together in contact or account records on both devices."),
+            new Rule("EXACT_SHARED_IDENTIFIER", VERIFIED, "The same full identifier appears in records from both devices. This is evidence of shared data."),
             new Rule("SHARED_IDENTIFIER", INFERRED, "The same identifier (compared on its last 10 digits for phone numbers) appears in records from two devices."),
             new Rule("CROSS_DEVICE_CORROBORATION", INFERRED, "Communication records on two devices have the same participants and content (or call duration) within 2 minutes, so they likely describe the same event."),
             new Rule("TEMPORAL_PROXIMITY", INFERRED, "On one device, a communication and a location record were recorded within the time window. Proximity in time does not show where the communication happened.")
@@ -108,11 +110,35 @@ public final class CorrelationEngine {
 
     /** Sender, recipient and phone-number identifiers of a record, de-duplicated by key. */
     public static List<Identifier> participants(Evidence e) {
+        if ("WIFI_LOCATION".equals(EvidenceCategories.normalizeType(e.getArtifactType()))) {
+            String bssid = e.getSource();
+            if (bssid == null || !bssid.matches("(?i)(?:[a-f0-9]{2}[:-]){5}[a-f0-9]{2}")) {
+                return List.of();
+            }
+            String normalized = bssid.toLowerCase(Locale.ROOT).replace('-', ':');
+            return List.of(new Identifier("wifi:" + normalized, "ACCOUNT", normalized));
+        }
         Map<String, Identifier> byKey = new LinkedHashMap<>();
         for (String value : new String[]{e.getSource(), e.getTarget(), e.getPhoneNumber()}) {
             Identifier id = communicationIdentifier(value);
             if (id != null) {
                 byKey.putIfAbsent(id.key(), id);
+            }
+        }
+        var category = EvidenceCategories.resolve(e.getArtifactType());
+        if (category == NormalizedEvidenceCategory.CONTACT && e.getContent() != null
+                && e.getContent().matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
+            Identifier email = communicationIdentifier(e.getContent());
+            byKey.putIfAbsent(email.key(), email);
+        }
+        if (category == NormalizedEvidenceCategory.ACCOUNT && e.getSource() != null
+                && !e.getSource().contains("@") && e.getTitle() != null) {
+            Identifier account = communicationIdentifier(e.getSource());
+            if (account != null && account.type().equals("ACCOUNT")) {
+                byKey.remove(account.key());
+                String service = e.getTitle().strip().toLowerCase(Locale.ROOT);
+                String key = "account:" + service + ":" + account.raw();
+                byKey.putIfAbsent(key, new Identifier(key, "ACCOUNT", service + ": " + account.raw()));
             }
         }
         return new ArrayList<>(byKey.values());
@@ -250,6 +276,56 @@ public final class CorrelationEngine {
 
         // R5: identifiers shared between devices
         Map<String, List<String>> sharedByPair = new TreeMap<>();
+        Map<String, Map<Long, Set<Long>>> exact = new TreeMap<>();
+        Map<String, Map<Long, Set<Long>>> identity = new TreeMap<>();
+        for (Evidence e : evidence) {
+            if (e.getDevice() == null || e.getDevice().getId() == null) continue;
+            var identifiers = participants(e);
+            var category = EvidenceCategories.resolve(e.getArtifactType());
+            if (category == NormalizedEvidenceCategory.CONTACT || category == NormalizedEvidenceCategory.ACCOUNT) {
+                var email = identifiers.stream().filter(id -> id.raw().matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")).findFirst();
+                var secondary = identifiers.stream().filter(id -> id.type().equals("PHONE") ||
+                        (category == NormalizedEvidenceCategory.ACCOUNT && id.raw().contains(": "))).findFirst();
+                if (email.isPresent() && secondary.isPresent()) {
+                    var factor = secondary.get();
+                    String score = factor.type().equals("PHONE") ? "65 points (phone 40 + email 25)" : "40 points (scoped username 15 + email 25)";
+                    String pair = score + ": " + email.get().raw() + " / " + exactIdentifier(factor);
+                    identity.computeIfAbsent(pair, ignored -> new TreeMap<>())
+                            .computeIfAbsent(e.getDevice().getId(), ignored -> new TreeSet<>()).add(e.getId());
+                }
+            }
+            for (Identifier id : identifiers) {
+                String key = id.key().startsWith("wifi:") ? id.key() : id.type().equals("PHONE")
+                        ? id.raw().replaceAll("[ ()\\-.]", "") : id.raw();
+                exact.computeIfAbsent(id.type() + ":" + key, ignored -> new TreeMap<>())
+                        .computeIfAbsent(e.getDevice().getId(), ignored -> new TreeSet<>()).add(e.getId());
+            }
+        }
+        exact.forEach((identifier, byDevice) -> {
+            var matchingDeviceIds = new ArrayList<>(byDevice.keySet());
+            for (int i = 0; i < matchingDeviceIds.size(); i++) {
+                for (int j = i + 1; j < matchingDeviceIds.size(); j++) {
+                    var edge = builder.edge("EXACT_SHARED_IDENTIFIER", "device:" + matchingDeviceIds.get(i),
+                            "device:" + matchingDeviceIds.get(j), VERIFIED, "EXACT_SHARED_IDENTIFIER", null);
+                    edge.addEvidence(byDevice.get(matchingDeviceIds.get(i)));
+                    edge.addEvidence(byDevice.get(matchingDeviceIds.get(j)));
+                    sharedByPair.computeIfAbsent(edge.key, ignored -> new ArrayList<>())
+                            .add(identifier.substring(identifier.indexOf(':') + 1));
+                }
+            }
+        });
+        identity.forEach((match, byDevice) -> {
+            var matchingDeviceIds = new ArrayList<>(byDevice.keySet());
+            for (int i = 0; i < matchingDeviceIds.size(); i++) {
+                for (int j = i + 1; j < matchingDeviceIds.size(); j++) {
+                    var edge = builder.edge("POSSIBLE_IDENTITY_LINK", "device:" + matchingDeviceIds.get(i),
+                            "device:" + matchingDeviceIds.get(j), INFERRED, "POSSIBLE_IDENTITY_LINK", null);
+                    edge.addEvidence(byDevice.get(matchingDeviceIds.get(i)));
+                    edge.addEvidence(byDevice.get(matchingDeviceIds.get(j)));
+                    sharedByPair.computeIfAbsent(edge.key, ignored -> new ArrayList<>()).add(match);
+                }
+            }
+        });
         for (var entry : identifierDevices.entrySet()) {
             List<Long> deviceIds = new ArrayList<>(entry.getValue().keySet());
             for (int i = 0; i < deviceIds.size(); i++) {
@@ -314,6 +390,10 @@ public final class CorrelationEngine {
         }
 
         return builder.result(options, evidence.size());
+    }
+
+    private static String exactIdentifier(Identifier id) {
+        return id.type().equals("PHONE") ? id.raw().replaceAll("[^+0-9]", "") : id.raw();
     }
 
     private static String keyOf(String raw) {
@@ -487,6 +567,11 @@ public final class CorrelationEngine {
                     case "EXTRACTED_FROM" -> "The record was extracted from " + b + ".";
                     default -> b + " appears in " + count + " record(s) extracted from " + a + ".";
                 };
+                case "POSSIBLE_IDENTITY_LINK" -> "Matching contact or account records contain "
+                        + String.join("; ", e.detail.stream().limit(5).toList())
+                        + ". Review the cited records before attributing an identity.";
+                case "EXACT_SHARED_IDENTIFIER" -> "The same full identifier appears on both devices: "
+                        + String.join(", ", e.detail.stream().limit(5).toList()) + ". This shows shared data.";
                 case "SHARED_IDENTIFIER" -> "Records from both devices reference " + String.join(", ", e.detail.stream().limit(5).toList())
                         + (e.detail.size() > 5 ? " and " + (e.detail.size() - 5) + " more" : "")
                         + ". Shared identifiers connect the devices' data, not necessarily their users.";

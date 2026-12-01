@@ -27,6 +27,8 @@ Proprietary vendor report formats (for example, Cellebrite's `report.xml` model/
   <email>                  from, to, subject, body, timestamp
   <call>                   number|phone and/or sender, receiver; direction; duration (seconds); timestamp
   <contact>                name, phone|phoneNumber|number, email
+  <account>                service|app|platform, username|accountId|messagingId, email, [phone]
+  <wifi> | <wifiNetwork>   ssid, bssid|macAddress, [timestamp]
   <location>               latitude|lat, longitude|lon|lng, address|place, timestamp
   <photo> | <video>        fileName, caption, timestamp, nested latitude/longitude
   <browser> | <browserHistory>  title, url, timestamp

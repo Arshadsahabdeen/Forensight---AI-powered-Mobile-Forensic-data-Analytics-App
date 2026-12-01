@@ -8,6 +8,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/v1/cases/{caseId}/correlations")
 @SecurityRequirement(name = "bearerAuth")
@@ -24,10 +26,11 @@ public class RelationshipGraphController {
     @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
     public RelationshipGraphDto correlations(@PathVariable Long caseId,
                                              @RequestParam(required = false) Long deviceId,
+                                             @RequestParam(name = "compareCaseIds", required = false) List<Long> compareCaseIds,
                                              @RequestParam(defaultValue = "false") boolean includeEvents,
                                              @RequestParam(defaultValue = "15") int windowMinutes,
                                              @RequestParam(defaultValue = "400") int maxEntities,
                                              Authentication authentication) {
-        return graphService.buildCaseGraph(caseId, deviceId, includeEvents, windowMinutes, maxEntities, authentication);
+        return graphService.buildCaseGraph(caseId, compareCaseIds, deviceId, includeEvents, windowMinutes, maxEntities, authentication);
     }
 }

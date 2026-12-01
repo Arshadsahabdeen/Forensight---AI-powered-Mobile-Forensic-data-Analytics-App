@@ -11,6 +11,7 @@ import { Badge, StatusBadge } from '../../components/ui/Badge';
 import { Alert, EmptyState, ErrorState, Skeleton } from '../../components/ui/Feedback';
 import { Table, Td, Th, Tr } from '../../components/ui/Table';
 import { BASIS_LABELS, formatUtc, humanize } from '../../lib/format';
+import { CasePicker } from '../../components/common/CasePicker';
 import { EvidenceDrawer } from '../evidence/EvidenceDrawer';
 import { layoutGraph, neighbourhood } from './graphLayout';
 import type { CaseDetail, EntityType, GraphEntity, GraphRelationship } from '../../types/api';
@@ -29,8 +30,9 @@ const COLORS: Record<EntityType, string> = {
 
 type Selection = { kind: 'node' | 'edge'; id: string } | null;
 
-export function RelationshipExplorer({ caseId, devices }: { caseId: number; devices: Pick<CaseDetail['devices'][number], 'id' | 'deviceName'>[] }) {
+export function RelationshipExplorer({ caseId, devices, allowComparison = false }: { caseId: number; devices: Pick<CaseDetail['devices'][number], 'id' | 'deviceName'>[]; allowComparison?: boolean }) {
   const [deviceId, setDeviceId] = useState('');
+  const [compareCaseId, setCompareCaseId] = useState<number>();
   const [includeEvents, setIncludeEvents] = useState(false);
   const [windowMinutes, setWindowMinutes] = useState(15);
   const [types, setTypes] = useState<Set<EntityType>>(new Set(TYPES));
@@ -43,8 +45,8 @@ export function RelationshipExplorer({ caseId, devices }: { caseId: number; devi
   const [evidenceId, setEvidenceId] = useState<number | null>(null);
 
   const graph = useQuery({
-    queryKey: ['correlations', caseId, deviceId, includeEvents, windowMinutes],
-    queryFn: () => getCorrelations(caseId, { deviceId: deviceId ? Number(deviceId) : undefined, includeEvents, windowMinutes })
+    queryKey: ['correlations', caseId, compareCaseId, deviceId, includeEvents, windowMinutes],
+    queryFn: () => getCorrelations(caseId, { deviceId: deviceId ? Number(deviceId) : undefined, includeEvents, windowMinutes, compareCaseIds: compareCaseId ? String(compareCaseId) : undefined })
   });
 
   const entityById = useMemo(() => new Map((graph.data?.entities ?? []).map((entity) => [entity.id, entity])), [graph.data]);
@@ -98,10 +100,21 @@ export function RelationshipExplorer({ caseId, devices }: { caseId: number; devi
   return (
     <div className="space-y-4">
       <Card>
+        {allowComparison && <div className="px-4 pt-4">
+          <Field label="Compare with another case">
+            {({ id }) => <CasePicker id={id} value={compareCaseId} excludeCaseId={caseId} onChange={(next) => {
+              setCompareCaseId(next);
+              setDeviceId('');
+              setFocus(null);
+              setSelection(null);
+              setEvidenceId(null);
+            }} />}
+          </Field>
+        </div>}
         <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">
           <Field label="Device">
             {(props) => (
-              <Select {...props} value={deviceId} onChange={(event) => { setDeviceId(event.target.value); setFocus(null); setSelection(null); }}>
+              <Select {...props} disabled={compareCaseId !== undefined} value={deviceId} onChange={(event) => { setDeviceId(event.target.value); setFocus(null); setSelection(null); }}>
                 <option value="">All devices (enables cross-device rules)</option>
                 {devices.map((device) => <option key={device.id} value={device.id}>{device.deviceName}</option>)}
               </Select>

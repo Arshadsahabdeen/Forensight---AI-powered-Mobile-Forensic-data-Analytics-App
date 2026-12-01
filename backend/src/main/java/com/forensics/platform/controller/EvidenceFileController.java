@@ -5,10 +5,14 @@ import com.forensics.platform.dto.IngestionDtos.EvidenceFileResponse;
 import com.forensics.platform.dto.IngestionDtos.UploadResponse;
 import com.forensics.platform.dto.IngestionDtos.VerificationResponse;
 import com.forensics.platform.service.EvidenceFileService;
+import com.forensics.platform.service.EvidenceCertificateService;
 import com.forensics.platform.service.ProcessingJobRunner;
 import com.forensics.platform.service.ProcessingJobService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
@@ -31,10 +35,12 @@ public class EvidenceFileController {
 
     private final EvidenceFileService fileService;
     private final ProcessingJobRunner jobRunner;
+    private final EvidenceCertificateService certificateService;
     private final ProcessingJobService jobService;
 
-    public EvidenceFileController(EvidenceFileService fileService, ProcessingJobRunner jobRunner, ProcessingJobService jobService) {
+    public EvidenceFileController(EvidenceFileService fileService, ProcessingJobRunner jobRunner, ProcessingJobService jobService, EvidenceCertificateService certificateService) {
         this.fileService = fileService;
+        this.certificateService = certificateService;
         this.jobRunner = jobRunner;
         this.jobService = jobService;
     }
@@ -69,7 +75,14 @@ public class EvidenceFileController {
     @GetMapping("/evidence-files/{fileId}")
     @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
     public EvidenceFileResponse get(@PathVariable Long fileId, Authentication authentication) {
-        return fileService.get(fileId, authentication);
+        return fileService.view(fileId, authentication);
+    }
+
+    @RequestMapping(value = "/evidence-files/{fileId}", method = {RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE})
+    @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
+    public ResponseEntity<Void> rejectModification(@PathVariable Long fileId, Authentication authentication) {
+        fileService.recordRejectedModification(fileId, authentication);
+        return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).allow(org.springframework.http.HttpMethod.GET).build();
     }
 
     @Operation(summary = "Recompute the stored file's SHA-256 and compare it with the hash recorded at import")
@@ -77,6 +90,26 @@ public class EvidenceFileController {
     @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
     public VerificationResponse verify(@PathVariable Long fileId, Authentication authentication) {
         return fileService.verify(fileId, authentication);
+    }
+
+    @PostMapping("/evidence-files/{fileId}/certificate")
+    @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
+    public ResponseEntity<EvidenceCertificateService.Certificate> certificate(@PathVariable Long fileId,
+                                                                              Authentication authentication) {
+        var certificate = certificateService.issue(fileId, authentication);
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=evidence-" + fileId + "-integrity.json")
+                .body(certificate);
+    }
+
+    public record TransferRequest(@NotBlank @Size(max = 120) String recipient,
+                                  @NotBlank @Size(max = 180) String reference) {}
+
+    @PostMapping("/evidence-files/{fileId}/custody/transfers")
+    @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void transfer(@PathVariable Long fileId, @Valid @RequestBody TransferRequest request, Authentication authentication) {
+        fileService.recordTransfer(fileId, request.recipient(), request.reference(), authentication);
     }
 
     @GetMapping("/evidence-files/{fileId}/custody")

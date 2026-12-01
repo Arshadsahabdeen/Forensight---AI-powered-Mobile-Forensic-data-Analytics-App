@@ -189,6 +189,34 @@ public class EvidenceFileService {
         return new VerificationResponse(fileId, status, file.getSha256(), computed, now, authentication.getName(), message);
     }
 
+    @Transactional(readOnly = true)
+    public EvidenceFileResponse view(Long fileId, Authentication authentication) {
+        EvidenceSourceFile file = requireViewable(fileId, authentication);
+        auditService.record(AuditService.Entry.of(authentication.getName(), "EVIDENCE_FILE_VIEWED",
+                "Viewed original evidence file metadata").forCase(file.getInvestigationCase().getId()).entity(ENTITY, fileId));
+        return toResponse(file);
+    }
+
+    @Transactional(readOnly = true)
+    public void recordRejectedModification(Long fileId, Authentication authentication) {
+        var file = requireViewable(fileId, authentication);
+        auditService.record(AuditService.Entry.of(authentication.getName(), "EVIDENCE_MODIFICATION_REJECTED",
+                "Rejected a request to modify the stored original")
+                .forCase(file.getInvestigationCase().getId()).entity(ENTITY, fileId).failed());
+    }
+
+    @Transactional(readOnly = true)
+    public void recordTransfer(Long fileId, String recipient, String reference, Authentication authentication) {
+        var file = requireViewable(fileId, authentication);
+        caseAccessService.requireEditable(file.getInvestigationCase().getId(), authentication);
+        if (recipient.chars().anyMatch(Character::isISOControl) || reference.chars().anyMatch(Character::isISOControl)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Transfer fields must be single-line text");
+        }
+        auditService.record(AuditService.Entry.of(authentication.getName(), "EVIDENCE_CUSTODY_TRANSFER",
+                "Recorded handoff to " + recipient.strip() + " (reference: " + reference.strip() + ")")
+                .forCase(file.getInvestigationCase().getId()).entity(ENTITY, fileId));
+    }
+
     public record Download(Path path, String fileName, String contentType, long size) {}
 
     @Transactional(readOnly = true)

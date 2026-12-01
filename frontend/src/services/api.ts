@@ -109,8 +109,8 @@ api.interceptors.response.use(
 );
 
 /** Downloads an authenticated file (PDF, CSV, original evidence) using the server-provided file name. */
-export async function downloadFile(url: string, fallbackName: string, params?: Record<string, unknown>) {
-  const response = await api.get(url, { responseType: 'blob', params });
+export async function downloadFile(url: string, fallbackName: string, params?: Record<string, unknown>, method: 'get' | 'post' = 'get') {
+  const response = await api.request({ url, method, responseType: 'blob', params });
   const disposition = String(response.headers['content-disposition'] ?? '');
   const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(disposition);
   const name = match ? decodeURIComponent(match[1] ?? match[2]) : fallbackName;

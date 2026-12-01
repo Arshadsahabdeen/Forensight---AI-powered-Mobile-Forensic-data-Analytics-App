@@ -55,6 +55,9 @@ public final class EvidenceExtractor {
             Map.entry("call", "CALL"),
             Map.entry("contact", "CONTACT"),
             Map.entry("location", "LOCATION"),
+            Map.entry("wifi", "WIFI_LOCATION"),
+            Map.entry("wifinetwork", "WIFI_LOCATION"),
+            Map.entry("account", "ACCOUNT"),
             Map.entry("photo", "PHOTO"),
             Map.entry("video", "VIDEO"),
             Map.entry("browser", "BROWSER"),
@@ -136,6 +139,19 @@ public final class EvidenceExtractor {
         String contactName;
 
         switch (type) {
+            case "WIFI_LOCATION" -> {
+                contactName = null;
+                title = leaf(element, "ssid", "name");
+                sender = leaf(element, "bssid", "macAddress");
+                content = null;
+            }
+            case "ACCOUNT" -> {
+                contactName = leaf(element, "displayName", "name");
+                title = leaf(element, "service", "app", "platform");
+                sender = leaf(element, "username", "accountId", "messagingId");
+                receiver = leaf(element, "email");
+                content = null;
+            }
             case "CONTACT" -> {
                 contactName = leaf(element, "name", "contactName", "displayName");
                 title = contactName;

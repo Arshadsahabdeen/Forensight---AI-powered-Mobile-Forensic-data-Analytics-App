@@ -139,6 +139,35 @@ AI_MODEL=claude-opus-5-5         # optional
 
 Without both, the local extractive engine is used and the UI says so.
 
+## Compare cases in the relationship explorer
+
+Choose a case and an optional comparison case on the **Relationships** page. The backend
+authorizes each case before reading any records. The API accepts up to nine comparison cases,
+with up to 2,500 records across the selected cases. The graph cites each supporting record.
+
+Full identifier matches are labelled separately from inferred matches. A possible identity
+link requires two exact identifiers together in matching contact or account records. Phone
+plus email scores 65 points. A service-scoped username plus email scores 40 points. Scores
+describe matching attributes and are not probabilities. Lookalike phone suffixes, Wi-Fi
+networks, contact names, and time proximity are useful leads and do not qualify for those
+identity scores by themselves.
+
+## Signed evidence integrity certificates
+
+Set `EVIDENCE_SIGNING_PRIVATE_KEY` to a Base64-encoded Ed25519 PKCS#8 private key and
+`EVIDENCE_SIGNING_PUBLIC_KEY` to its Base64-encoded X.509 SubjectPublicKeyInfo public key.
+Keep the private key in your deployment secret store. Share the trusted public key separately.
+
+In **Files & integrity**, select **Integrity certificate** to rerun the hash check and download the
+signed JSON envelope. For offline verification, Base64-decode `payloadBase64` and
+`signatureBase64`, check `keySha256` against the SHA-256 of the trusted public key's DER bytes,
+then use that key to verify the signature over the exact decoded payload bytes with Ed25519.
+Read the signed verification status to distinguish a match, mismatch, or missing file.
+The signed audit entry ID and hash form a checkpoint for the retained audit chain.
+
+The **Custody log** also accepts a receiving custodian and a handoff reference from case editors.
+The entry records the handoff without moving the stored original or granting access to the recipient.
+
 ## Tests
 
 There are 56 backend tests, 8 AI-service tests and 22 frontend tests.

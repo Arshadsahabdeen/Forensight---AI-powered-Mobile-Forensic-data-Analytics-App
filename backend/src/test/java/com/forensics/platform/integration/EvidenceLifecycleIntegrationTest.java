@@ -58,6 +58,15 @@ class EvidenceLifecycleIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.evidence.id").value(evidenceId))
                 .andExpect(jsonPath("$.normalized").exists());
 
+        String filePath = "/api/v1/evidence-files/" + fileId;
+        mvc.perform(auth(get(filePath), admin)).andExpect(status().isOk());
+        mvc.perform(auth(delete(filePath), admin)).andExpect(status().isMethodNotAllowed());
+        var transfer = json.writeValueAsString(Map.of("recipient", "Evidence lab", "reference", "Synthetic handoff 001"));
+        mvc.perform(auth(post(filePath + "/custody/transfers"), reviewer()).contentType(MediaType.APPLICATION_JSON)
+                .content(transfer)).andExpect(status().isForbidden());
+        mvc.perform(auth(post(filePath + "/custody/transfers"), admin).contentType(MediaType.APPLICATION_JSON)
+                .content(transfer)).andExpect(status().isNoContent());
+
         // The same file cannot be imported twice into the same case.
         assertThat(upload(admin, caseId, "copy.xml", content).getResponse().getStatus()).isEqualTo(409);
 
@@ -72,7 +81,8 @@ class EvidenceLifecycleIntegrationTest extends IntegrationTestSupport {
         JsonNode custody = body(mvc.perform(auth(get("/api/v1/evidence-files/" + fileId + "/custody"), admin)).andReturn());
         List<String> actions = new ArrayList<>();
         custody.forEach(event -> actions.add(event.get("action").asText()));
-        assertThat(actions).contains("EVIDENCE_FILE_RECEIVED", "EVIDENCE_IMPORTED", "EVIDENCE_FILE_VERIFIED");
+        assertThat(actions).contains("EVIDENCE_FILE_RECEIVED", "EVIDENCE_IMPORTED", "EVIDENCE_FILE_VERIFIED",
+                "EVIDENCE_FILE_VIEWED", "EVIDENCE_CUSTODY_TRANSFER", "EVIDENCE_MODIFICATION_REJECTED");
 
         // Cases holding evidence cannot be deleted.
         mvc.perform(auth(delete("/api/v1/cases/" + caseId), admin)).andExpect(status().isConflict());
@@ -132,6 +142,40 @@ class EvidenceLifecycleIntegrationTest extends IntegrationTestSupport {
         assertThat(uploaded.get("file").get("recordsExtracted").asInt()).isEqualTo(5);
         assertThat(uploaded.get("file").get("sourceFormat").asText()).isEqualTo("UFDR");
         assertThat(Files.exists(Path.of(System.getProperty("java.io.tmpdir"), "outside.xml"))).isFalse();
+    }
+
+    @Test
+    void comparesCasesOnlyWhenEveryCaseIsViewable() throws Exception {
+        String admin = admin();
+        String investigator = investigator();
+        long first = createCase(admin, "Aarav Sharma");
+        long second = createCase(admin, "Aarav Sharma");
+        long restricted = createCase(admin, "Someone Else");
+        assertThat(body(upload(investigator, first, "device-a.xml", withSharedIdentifiers("device-a-android.xml")))
+                .get("job").get("status").asText()).isEqualTo("SUCCEEDED");
+        assertThat(body(upload(investigator, second, "device-b.xml", withSharedIdentifiers("device-b-iphone.xml")))
+                .get("job").get("status").asText()).isEqualTo("SUCCEEDED");
+
+        String path = "/api/v1/cases/" + first + "/correlations";
+        mvc.perform(auth(get(path).param("compareCaseIds", Long.toString(restricted)), investigator))
+                .andExpect(status().isForbidden());
+        var single = body(mvc.perform(auth(get(path), investigator)).andExpect(status().isOk()).andReturn());
+        var combined = body(mvc.perform(auth(get(path).param("compareCaseIds", Long.toString(second)), investigator))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(single.get("relationships").findValuesAsText("type")).doesNotContain("SHARED_IDENTIFIER");
+        assertThat(combined.get("relationships").findValuesAsText("type")).contains("SHARED_IDENTIFIER");
+        assertThat(combined.get("relationships").findValuesAsText("type"))
+                .contains("EXACT_SHARED_IDENTIFIER", "POSSIBLE_IDENTITY_LINK");
+        assertThat(combined.get("evidenceConsidered").asInt()).isGreaterThan(single.get("evidenceConsidered").asInt());
+    }
+
+    private byte[] withSharedIdentifiers(String fixture) throws Exception {
+        var xml = new String(sample(fixture), StandardCharsets.UTF_8);
+        return xml.replace("</UFDR>", """
+                <contact><name>Sample contact</name><phone>+12025550123</phone><email>sample@example.test</email></contact>
+                <wifi><ssid>Sample network</ssid><bssid>02:00:00:00:00:12</bssid></wifi>
+                </UFDR>
+                """).getBytes(StandardCharsets.UTF_8);
     }
 
     @Test

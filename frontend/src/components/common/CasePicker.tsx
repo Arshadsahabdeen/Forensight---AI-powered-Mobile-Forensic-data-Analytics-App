@@ -3,10 +3,11 @@ import { getCases } from '../../services/forensics';
 import { Select } from '../ui/Input';
 
 /** Select among cases the current user may view (the backend applies the access rules). */
-export function CasePicker({ value, onChange, allowAll = false, id, className = '' }: {
+export function CasePicker({ value, onChange, allowAll = false, excludeCaseId, id, className = '' }: {
   value: number | undefined;
   onChange: (caseId: number | undefined) => void;
   allowAll?: boolean;
+  excludeCaseId?: number;
   id?: string;
   className?: string;
 }) {
@@ -19,7 +20,7 @@ export function CasePicker({ value, onChange, allowAll = false, id, className = 
     <Select id={id} aria-label="Case" className={className} value={value ?? ''} disabled={cases.isLoading}
       onChange={(event) => onChange(event.target.value ? Number(event.target.value) : undefined)}>
       <option value="">{cases.isLoading ? 'Loading cases…' : allowAll ? 'All accessible cases' : 'Select a case…'}</option>
-      {cases.data?.items.map((item) => (
+      {cases.data?.items.filter((item) => item.id !== excludeCaseId).map((item) => (
         <option key={item.id} value={item.id}>
           {item.caseNumber} — {item.title}
         </option>

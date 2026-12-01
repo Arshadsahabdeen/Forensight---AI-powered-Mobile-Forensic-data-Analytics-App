@@ -2,12 +2,12 @@ import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FileUp, History, RotateCcw, ShieldCheck, UploadCloud } from 'lucide-react';
 import { downloadFile } from '../../services/api';
-import { getCustody, getEvidenceFiles, retryJob, uploadEvidenceFile, verifyEvidenceFile } from '../../services/forensics';
+import { getCustody, getEvidenceFiles, recordCustodyTransfer, retryJob, uploadEvidenceFile, verifyEvidenceFile } from '../../services/forensics';
 import { friendlyError } from '../../services/errors';
 import { useToast } from '../../components/ui/Toast';
 import { Card, CardBody, CardHeader, KeyValueList } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
-import { Field, Select } from '../../components/ui/Input';
+import { Field, Input, Select } from '../../components/ui/Input';
 import { Alert, EmptyState, ErrorState, SkeletonRows } from '../../components/ui/Feedback';
 import { StatusBadge } from '../../components/ui/Badge';
 import { Drawer } from '../../components/ui/Dialog';
@@ -78,6 +78,22 @@ export function EvidenceFilesPanel({ caseId, canEdit, devices }: { caseId: numbe
       refreshCase();
     },
     onError: (error) => toast.error(friendlyError(error))
+  });
+
+  const certificate = useMutation({
+    mutationFn: (id: number) => downloadFile(`/evidence-files/${id}/certificate`, `evidence-${id}-integrity.json`, undefined, 'post'),
+    onSuccess: refreshCase,
+    onError: async (error) => {
+      const response = (error as { response?: { data?: unknown } })?.response?.data;
+      if (response instanceof Blob) {
+        const body = await response.text().then(JSON.parse).catch(() => null);
+        if (typeof body?.message === 'string') {
+          toast.error(body.message);
+          return;
+        }
+      }
+      toast.error(friendlyError(error));
+    }
   });
 
   const retry = useMutation({
@@ -184,6 +200,8 @@ export function EvidenceFilesPanel({ caseId, canEdit, devices }: { caseId: numbe
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button size="sm" variant="secondary" icon={<ShieldCheck className="h-4 w-4" />} loading={verify.isPending && verify.variables === item.id}
                       onClick={() => verify.mutate(item.id)}>Verify hash</Button>
+                    <Button size="sm" variant="secondary" loading={certificate.isPending && certificate.variables === item.id}
+                      disabled={certificate.isPending} onClick={() => certificate.mutate(item.id)}>Integrity certificate</Button>
                     <Button size="sm" variant="secondary" icon={<History className="h-4 w-4" />} onClick={() => setCustodyFor(item)}>Custody log</Button>
                     <Button size="sm" variant="ghost" icon={<Download className="h-4 w-4" />}
                       onClick={() => downloadFile(`/evidence-files/${item.id}/download`, item.originalFileName).catch((error) => toast.error(friendlyError(error)))}>
@@ -200,12 +218,25 @@ export function EvidenceFilesPanel({ caseId, canEdit, devices }: { caseId: numbe
           </ul>
         )}
       </Card>
-      <CustodyDrawer file={custodyFor} onClose={() => setCustodyFor(null)} />
+      <CustodyDrawer key={custodyFor?.id} file={custodyFor} canEdit={canEdit} onClose={() => setCustodyFor(null)} />
     </div>
   );
 }
 
-function CustodyDrawer({ file, onClose }: { file: EvidenceFile | null; onClose: () => void }) {
+function CustodyDrawer({ file, canEdit, onClose }: { file: EvidenceFile | null; canEdit: boolean; onClose: () => void }) {
+  const [recipient, setRecipient] = useState('');
+  const [reference, setReference] = useState('');
+  const toast = useToast();
+  const transfer = useMutation({
+    mutationFn: (id: number) => recordCustodyTransfer(id, recipient.trim(), reference.trim()),
+    onSuccess: () => {
+      setRecipient('');
+      setReference('');
+      void custody.refetch();
+      toast.success('Custody handoff recorded.');
+    },
+    onError: (error) => toast.error(friendlyError(error))
+  });
   const custody = useQuery({ queryKey: ['custody', file?.id], queryFn: () => getCustody(file!.id), enabled: file !== null });
   return (
     <Drawer open={file !== null} onClose={onClose} title="Chain of custody" subtitle={file?.originalFileName}>
@@ -216,6 +247,18 @@ function CustodyDrawer({ file, onClose }: { file: EvidenceFile | null; onClose: 
             { label: 'Imported', value: `${formatUtc(file.importedAt)} by ${file.importedBy}` },
             { label: 'Last verification', value: file.lastVerifiedAt ? `${humanize(file.integrityStatus)} — ${formatUtc(file.lastVerifiedAt)} by ${file.lastVerifiedBy}` : 'Not re-verified since import' }
           ]} />
+          {canEdit && <form className="space-y-3" onSubmit={(event) => {
+            event.preventDefault();
+            if (recipient.trim() && reference.trim() && !transfer.isPending) transfer.mutate(file.id);
+          }}>
+            <Field label="Receiving custodian" required>
+              {(props) => <Input {...props} value={recipient} maxLength={120} required onChange={(event) => setRecipient(event.target.value)} />}
+            </Field>
+            <Field label="Handoff reference" required>
+              {(props) => <Input {...props} value={reference} maxLength={180} required onChange={(event) => setReference(event.target.value)} />}
+            </Field>
+            <Button type="submit" size="sm" loading={transfer.isPending}>Record handoff</Button>
+          </form>}
           <div>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Recorded events</h3>
             {custody.isLoading && <SkeletonRows rows={4} columns={2} />}
