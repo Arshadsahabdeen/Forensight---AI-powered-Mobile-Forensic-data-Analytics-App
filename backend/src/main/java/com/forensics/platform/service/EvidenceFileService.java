@@ -142,6 +142,29 @@ public class EvidenceFileService {
         return new UploadResponse(toResponse(file), jobService.toResponse(job), "File stored and queued for processing.");
     }
 
+    @Transactional
+    public UploadResponse reprocess(Long fileId, Authentication authentication) {
+        EvidenceSourceFile file = fileRepository.findLockedById(fileId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Evidence file not found"));
+        caseAccessService.assertCanEdit(file.getInvestigationCase(), authentication);
+        if (file.getProcessingStatus() != EvidenceSourceFile.ProcessingStatus.PROCESSED || jobService.hasActiveJob(fileId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Reprocessing requires a processed evidence file with no active job");
+        }
+        ProcessingJob job = new ProcessingJob();
+        job.setJobType(ProcessingJob.JobType.EVIDENCE_REPROCESS);
+        job.setInvestigationCase(file.getInvestigationCase());
+        job.setDevice(file.getDevice());
+        job.setEvidenceFile(file);
+        job.setCreatedBy(authentication.getName());
+        job.setStage("Queued for analytical reprocessing");
+        job = jobRepository.save(job);
+        jobLogRepository.save(new ProcessingJobLog(job.getId(), "INFO", "Queued enrichment from the preserved original."));
+        auditService.record(AuditService.Entry.of(authentication.getName(), "EVIDENCE_REPROCESS_QUEUED",
+                "Analytical reprocessing requested for file #" + fileId)
+                .forCase(file.getInvestigationCase().getId()).entity(ENTITY, fileId));
+        return new UploadResponse(toResponse(file), jobService.toResponse(job), "Evidence reprocessing queued.");
+    }
+
     @Transactional(readOnly = true)
     public List<EvidenceFileResponse> listForCase(Long caseId, Authentication authentication) {
         caseAccessService.requireViewable(caseId, authentication);

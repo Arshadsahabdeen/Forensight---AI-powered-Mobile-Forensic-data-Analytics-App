@@ -62,6 +62,34 @@ public class Evidence {
 
     private Double longitude;
 
+    @Column(length = 120)
+    private String locationSource;
+
+    private Double locationAccuracyMeters;
+
+    private Instant locationEventTime;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private TimestampStatus locationTimestampStatus;
+
+    @Column(length = 120)
+    private String locationOriginalTimestamp;
+
+    @Column(length = 40)
+    private String locationOriginalTimezone;
+
+    @Column(length = 120)
+    private String applicationSource;
+
+    @Column(length = 40)
+    private String communicationDirection;
+
+    private Long callDurationSeconds;
+
+    @Column(length = 255)
+    private String communicationGroup;
+
     /*
      * Original artifact timestamp when available.
      */

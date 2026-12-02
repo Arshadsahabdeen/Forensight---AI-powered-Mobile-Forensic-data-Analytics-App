@@ -68,7 +68,7 @@ public class ProcessingJobService {
         job.setErrorMessage(null);
         job.setProgress(5);
         job.setStage("Started");
-        if (job.getEvidenceFile() != null) {
+        if (job.getEvidenceFile() != null && job.getJobType() == ProcessingJob.JobType.EVIDENCE_IMPORT) {
             job.getEvidenceFile().setProcessingStatus(EvidenceSourceFile.ProcessingStatus.PROCESSING);
         }
         logRepository.save(new ProcessingJobLog(jobId, "INFO", "Attempt " + job.getAttempts() + " started."));
@@ -104,7 +104,7 @@ public class ProcessingJobService {
         job.setStage("Failed");
         job.setErrorMessage(safeMessage);
         job.setFinishedAt(Instant.now());
-        if (job.getEvidenceFile() != null) {
+        if (job.getEvidenceFile() != null && job.getJobType() == ProcessingJob.JobType.EVIDENCE_IMPORT) {
             job.getEvidenceFile().setProcessingStatus(EvidenceSourceFile.ProcessingStatus.FAILED);
         }
         logRepository.save(new ProcessingJobLog(jobId, "ERROR", safeMessage));
@@ -126,7 +126,8 @@ public class ProcessingJobService {
             job.setStage("Interrupted");
             job.setErrorMessage("Interrupted by a server restart before completion. Retry to reprocess the stored original file.");
             job.setFinishedAt(Instant.now());
-            if (job.getEvidenceFile() != null && job.getEvidenceFile().getProcessingStatus() != EvidenceSourceFile.ProcessingStatus.PROCESSED) {
+            if (job.getEvidenceFile() != null && job.getJobType() == ProcessingJob.JobType.EVIDENCE_IMPORT
+                    && job.getEvidenceFile().getProcessingStatus() != EvidenceSourceFile.ProcessingStatus.PROCESSED) {
                 job.getEvidenceFile().setProcessingStatus(EvidenceSourceFile.ProcessingStatus.FAILED);
             }
             logRepository.save(new ProcessingJobLog(job.getId(), "WARN", job.getErrorMessage()));
@@ -191,15 +192,22 @@ public class ProcessingJobService {
         if (job.getStatus() != ProcessingJob.Status.FAILED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only failed jobs can be retried");
         }
-        if (job.getEvidenceFile() != null && job.getEvidenceFile().getProcessingStatus() == EvidenceSourceFile.ProcessingStatus.PROCESSED) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "This evidence file has already been processed successfully");
+        boolean reprocess = job.getJobType() == ProcessingJob.JobType.EVIDENCE_REPROCESS;
+        if (job.getEvidenceFile() != null) {
+            var file = fileRepository.findLockedById(job.getEvidenceFile().getId()).orElseThrow();
+            if (hasActiveJob(file.getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This evidence file already has an active processing job");
+            }
+            if (!reprocess && file.getProcessingStatus() == EvidenceSourceFile.ProcessingStatus.PROCESSED) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "This evidence file has already been processed successfully");
+            }
         }
         job.setStatus(ProcessingJob.Status.QUEUED);
         job.setProgress(0);
         job.setStage("Queued for retry");
         job.setErrorMessage(null);
         job.setFinishedAt(null);
-        if (job.getEvidenceFile() != null) {
+        if (job.getEvidenceFile() != null && !reprocess) {
             job.getEvidenceFile().setProcessingStatus(EvidenceSourceFile.ProcessingStatus.RECEIVED);
         }
         logRepository.save(new ProcessingJobLog(jobId, "INFO", "Retry requested by " + authentication.getName() + "."));
@@ -222,7 +230,8 @@ public class ProcessingJobService {
         var device = job.getDevice();
         var file = job.getEvidenceFile();
         boolean canRetry = job.getStatus() == ProcessingJob.Status.FAILED
-                && (file == null || file.getProcessingStatus() != EvidenceSourceFile.ProcessingStatus.PROCESSED);
+                && (job.getJobType() == ProcessingJob.JobType.EVIDENCE_REPROCESS
+                || file == null || file.getProcessingStatus() != EvidenceSourceFile.ProcessingStatus.PROCESSED);
         return new ProcessingJobResponse(
                 job.getId(),
                 job.getJobType(),

@@ -4,6 +4,8 @@ import com.forensics.platform.entity.EvidenceSourceFile;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +20,10 @@ public interface EvidenceSourceFileRepository extends JpaRepository<EvidenceSour
 
     @EntityGraph(attributePaths = {"investigationCase", "device"})
     Optional<EvidenceSourceFile> findWithCaseById(Long id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select f from EvidenceSourceFile f where f.id = :id")
+    Optional<EvidenceSourceFile> findLockedById(Long id);
 
     Optional<EvidenceSourceFile> findByInvestigationCaseIdAndSha256(Long caseId, String sha256);
 

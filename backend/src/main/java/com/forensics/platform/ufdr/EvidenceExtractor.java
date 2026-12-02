@@ -7,6 +7,7 @@ import org.w3c.dom.NodeList;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
@@ -42,7 +43,14 @@ public final class EvidenceExtractor {
             Double latitude,
             Double longitude,
             TimestampParser.ParsedTimestamp timestamp,
-            String sourceRecordRef
+            String sourceRecordRef,
+            String locationSource,
+            Double locationAccuracyMeters,
+            TimestampParser.ParsedTimestamp locationTimestamp,
+            String applicationSource,
+            String communicationDirection,
+            Long callDurationSeconds,
+            String communicationGroup
     ) {}
 
     public record ExtractionResult(String rootElement, DeviceInfo device, List<ExtractedRecord> records, List<String> warnings) {}
@@ -61,7 +69,20 @@ public final class EvidenceExtractor {
             Map.entry("photo", "PHOTO"),
             Map.entry("video", "VIDEO"),
             Map.entry("browser", "BROWSER"),
-            Map.entry("browserhistory", "BROWSER_HISTORY")
+            Map.entry("browserhistory", "BROWSER_HISTORY"),
+            Map.entry("calllog", "CALL"),
+            Map.entry("callrecord", "CALL"),
+            Map.entry("smsmessage", "SMS"),
+            Map.entry("instantmessage", "CHAT"),
+            Map.entry("whatsappmessage", "CHAT"),
+            Map.entry("telegrammessage", "CHAT"),
+            Map.entry("emailmessage", "EMAIL"),
+            Map.entry("navigation", "LOCATION"),
+            Map.entry("navigationentry", "LOCATION"),
+            Map.entry("maplocation", "LOCATION"),
+            Map.entry("gpspoint", "LOCATION"),
+            Map.entry("geotag", "LOCATION"),
+            Map.entry("applicationlocation", "LOCATION")
     );
 
     private static final int MAX_FIELD_LENGTH = 20_000;
@@ -74,7 +95,7 @@ public final class EvidenceExtractor {
         List<ExtractedRecord> records = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         DeviceInfo device = extractDevice(root);
-        collect(root, records, warnings);
+        collect(root, "/" + root.getNodeName(), null, records);
         if (records.isEmpty()) {
             warnings.add("No supported evidence records were found in the XML document.");
         }
@@ -100,38 +121,65 @@ public final class EvidenceExtractor {
         );
     }
 
-    private static void collect(Element element, List<ExtractedRecord> records, List<String> warnings) {
+    private record Conversation(String application, String group) {}
+
+    private static void collect(Element element, String path, Conversation conversation, List<ExtractedRecord> records) {
+        Map<String, Integer> siblingCounts = new HashMap<>();
         NodeList children = element.getChildNodes();
         for (int i = 0; i < children.getLength(); i++) {
-            if (!(children.item(i) instanceof Element child)) {
-                continue;
-            }
-            String type = RECORD_TAGS.get(child.getNodeName().toLowerCase(Locale.ROOT));
-            if (type != null && hasChildElements(child)) {
-                records.add(toRecord(child, type));
-            } else if (!"device".equalsIgnoreCase(child.getNodeName())) {
-                // Descend into container elements such as <messages> or <calls>.
-                collect(child, records, warnings);
+            if (!(children.item(i) instanceof Element child)) continue;
+            int index = siblingCounts.merge(child.getNodeName(), 1, Integer::sum);
+            String reference = path + "/" + child.getNodeName() + "[" + index + "]";
+            String tag = localName(child);
+            String type = RECORD_TAGS.get(tag);
+            boolean container = type != null && isRecordContainer(child, type);
+            if (type != null && (hasChildElements(child) || child.hasAttributes()) && !container) {
+                if (conversation != null && "message".equals(tag)) type = "CHAT";
+                records.add(toRecord(child, type, reference, conversation));
+            } else if (!"device".equals(tag)) {
+                Conversation childConversation = conversation;
+                if (container && "CHAT".equals(type)) {
+                    childConversation = new Conversation(direct(child, "app", "application", "service"),
+                            direct(child, "groupId", "groupIdentifier", "conversationId", "threadId", "chatId"));
+                }
+                collect(child, reference, childConversation, records);
             }
         }
     }
 
-    private static ExtractedRecord toRecord(Element element, String type) {
-        String timestampText = leaf(element, "timestamp", "datetime", "dateTime", "eventTime", "time", "date", "sent", "created");
-        String zone = leaf(element, "timezone", "tz", "utcOffset");
+    private static ExtractedRecord toRecord(Element element, String type, String reference, Conversation conversation) {
+        String timestampText = field(element, "timestamp", "datetime", "eventTime", "time", "date", "sent", "created");
+        String zone = field(element, "timezone", "tz", "utcOffset");
         TimestampParser.ParsedTimestamp timestamp = TimestampParser.parse(timestampText, zone);
 
-        String sender = leaf(element, "sender", "from", "source");
-        String receiver = leaf(element, "receiver", "recipient", "to", "target");
-        String phone = leaf(element, "phone", "phoneNumber", "number", "telephone", "mobile");
+        String sender = field(element, "sender", "from", "source", "senderId", "authorId");
+        String receiver = field(element, "receiver", "recipient", "to", "target", "receiverId", "recipientId");
+        String phone = field(element, "phone", "phoneNumber", "number", "telephone", "mobile", "contactNumber");
         String location = leaf(element, "address", "location", "place");
-        Double latitude = parseDouble(leaf(element, "latitude", "lat"));
-        Double longitude = parseDouble(leaf(element, "longitude", "lon", "lng", "long"));
-        if (latitude != null && (latitude < -90 || latitude > 90)) {
-            latitude = null;
+        Coordinates coords = coordinates(element);
+        Double latitude = coords == null ? null : coords.latitude();
+        Double longitude = coords == null ? null : coords.longitude();
+
+        String gpsTime = coords == null ? null : coords.timestamp();
+        if (coords != null && gpsTime == null) gpsTime = field(element, "locationTimestamp", "gpsTimestamp");
+        TimestampParser.ParsedTimestamp locationTimestamp = gpsTime == null ? null
+                : TimestampParser.parse(gpsTime, coords.timezone() == null ? zone : coords.timezone());
+
+        String app = field(element, "app", "application", "service", "applicationSource", "packageName");
+        if (app == null && conversation != null) app = conversation.application();
+        if (app == null && "whatsappmessage".equals(localName(element))) {
+            app = "WhatsApp";
         }
-        if (longitude != null && (longitude < -180 || longitude > 180)) {
-            longitude = null;
+        if (app == null && "telegrammessage".equals(localName(element))) {
+            app = "Telegram";
+        }
+        String direction = null;
+        String group = null;
+        Long durationSeconds = null;
+        if ("CALL".equals(type) || "SMS".equals(type) || "CHAT".equals(type) || "EMAIL".equals(type)) {
+            direction = field(element, "direction", "callDirection", "messageDirection");
+            group = field(element, "groupId", "groupIdentifier", "conversationId", "threadId", "chatId");
+            if (group == null && conversation != null) group = conversation.group();
         }
 
         String title;
@@ -159,8 +207,11 @@ public final class EvidenceExtractor {
             }
             case "CALL" -> {
                 contactName = leaf(element, "contactName", "contact");
-                String direction = leaf(element, "direction", "type");
-                String duration = leaf(element, "duration");
+                if (direction == null) {
+                    direction = field(element, "type", "callType");
+                }
+                String duration = field(element, "duration", "durationSeconds", "callDuration");
+                durationSeconds = durationSeconds(duration);
                 title = callTitle(direction, duration);
                 content = leaf(element, "note", "content");
             }
@@ -181,7 +232,6 @@ public final class EvidenceExtractor {
             }
             case "CHAT" -> {
                 contactName = leaf(element, "contactName", "contact");
-                String app = leaf(element, "app", "application", "service");
                 title = app == null ? leaf(element, "title", "subject") : app + " message";
                 content = leaf(element, "message", "text", "body", "content");
             }
@@ -204,8 +254,107 @@ public final class EvidenceExtractor {
                 latitude,
                 longitude,
                 timestamp,
-                limit(path(element), 255)
+                limit(reference, 255),
+                coords == null ? null : limit(coords.source(), 120),
+                coords == null ? null : coords.accuracy(),
+                locationTimestamp,
+                limit(app, 120),
+                limit(direction, 40),
+                durationSeconds,
+                limit(group, 255)
         );
+    }
+
+    private static String localName(Element element) {
+        String name = element.getLocalName() == null ? element.getNodeName() : element.getLocalName();
+        return name.substring(name.lastIndexOf(':') + 1).toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean isRecordContainer(Element element, String type) {
+        if (!"CHAT".equals(type) && !"CALL".equals(type) && !"LOCATION".equals(type)) return false;
+        String typeOfChild;
+        for (Node node = element.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (node instanceof Element child) {
+                typeOfChild = RECORD_TAGS.get(localName(child));
+                if ((child.hasChildNodes() || child.hasAttributes()) && (type.equals(typeOfChild)
+                        || ("CHAT".equals(type) && "SMS".equals(typeOfChild) && hasChildElements(child)))) {
+                    // A simple location containing a GPS point is an artifact, not a record container.
+                    if (!"LOCATION".equals(type) || "navigation".equals(localName(element))) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private record Coordinates(double latitude, double longitude, String source, Double accuracy,
+                               String timestamp, String timezone) {}
+
+    private static Coordinates coordinates(Element parent) {
+        Double latitude = parseDouble(direct(parent, "latitude", "lat", "gpsLatitude"));
+        Double longitude = parseDouble(direct(parent, "longitude", "lon", "lng", "long", "gpsLongitude"));
+        if (latitude != null && longitude != null && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
+            String source = direct(parent, "locationSource", "coordinateSource", "provider", "gpsSource");
+            Double accuracy = parseDouble(direct(parent, "accuracyMeters", "horizontalAccuracy", "positionAccuracy", "accuracy"));
+            return new Coordinates(latitude, longitude, source, accuracy != null && accuracy >= 0 ? accuracy : null,
+                    direct(parent, "locationTimestamp", "gpsTimestamp"), direct(parent, "locationTimezone", "gpsTimezone"));
+        }
+        for (Node node = parent.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (node instanceof Element child) {
+                Coordinates found = coordinates(child);
+                if (found != null) {
+                    String source = found.source() == null
+                            ? direct(parent, "locationSource", "coordinateSource", "provider", "gpsSource") : found.source();
+                    return new Coordinates(found.latitude(), found.longitude(), source, found.accuracy(),
+                            found.timestamp() == null ? direct(child, "timestamp", "datetime", "time") : found.timestamp(),
+                            found.timezone() == null ? direct(child, "timezone", "tz", "utcOffset") : found.timezone());
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String field(Element element, String... names) {
+        String value = leaf(element, names);
+        return value == null ? direct(element, names) : value;
+    }
+
+    private static String direct(Element element, String... names) {
+        for (String name : names) {
+            for (Node node = element.getFirstChild(); node != null; node = node.getNextSibling()) {
+                if (node instanceof Element child && name.equalsIgnoreCase(localName(child)) && !hasChildElements(child)
+                        && !child.getTextContent().isBlank()) return child.getTextContent().trim();
+            }
+            for (int i = 0; i < element.getAttributes().getLength(); i++) {
+                Node attribute = element.getAttributes().item(i);
+                if (name.equalsIgnoreCase(attribute.getNodeName()) && !attribute.getNodeValue().isBlank()) {
+                    return attribute.getNodeValue().trim();
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Long durationSeconds(String value) {
+        if (value == null) return null;
+        try {
+            if (value.matches("[0-9]+")) return boundedDuration(Long.parseLong(value));
+            if (value.matches("[0-9]{1,6}:[0-5][0-9](:[0-5][0-9])?")) {
+                long seconds = 0;
+                for (String part : value.split(":")) seconds = seconds * 60 + Long.parseLong(part);
+                return boundedDuration(seconds);
+            }
+            if (value.startsWith("PT")) {
+                java.time.Duration duration = java.time.Duration.parse(value);
+                return duration.isNegative() ? null : boundedDuration(duration.getSeconds());
+            }
+        } catch (IllegalArgumentException | java.time.DateTimeException | ArithmeticException invalid) {
+            return null;
+        }
+        return null;
+    }
+
+    private static Long boundedDuration(long seconds) {
+        return seconds <= Integer.MAX_VALUE ? seconds : null;
     }
 
     private static String callTitle(String direction, String duration) {
@@ -214,28 +363,6 @@ public final class EvidenceExtractor {
             label += " (" + duration + " s)";
         }
         return label;
-    }
-
-    /**
-     * XPath-like location of the element in the source document, e.g. {@code /UFDR/sms[2]}.
-     */
-    static String path(Element element) {
-        StringBuilder path = new StringBuilder();
-        Node current = element;
-        while (current instanceof Element el) {
-            int index = 1;
-            Node sibling = el.getPreviousSibling();
-            while (sibling != null) {
-                if (sibling instanceof Element other && other.getNodeName().equals(el.getNodeName())) {
-                    index++;
-                }
-                sibling = sibling.getPreviousSibling();
-            }
-            boolean isRoot = !(el.getParentNode() instanceof Element);
-            path.insert(0, "/" + el.getNodeName() + (isRoot ? "" : "[" + index + "]"));
-            current = el.getParentNode();
-        }
-        return path.toString();
     }
 
     /**
@@ -258,7 +385,7 @@ public final class EvidenceExtractor {
             if (!(children.item(i) instanceof Element child)) {
                 continue;
             }
-            if (child.getNodeName().toLowerCase(Locale.ROOT).equals(lowerName) && !hasChildElements(child)) {
+            if (localName(child).equals(lowerName) && !hasChildElements(child)) {
                 String text = child.getTextContent();
                 if (text != null && !text.isBlank()) {
                     return text.trim().replaceAll("\\s+", " ");

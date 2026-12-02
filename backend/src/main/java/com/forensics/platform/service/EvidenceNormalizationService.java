@@ -168,8 +168,17 @@ public class EvidenceNormalizationService {
                 entry("location", clean(evidence.getLocation())),
                 entry("latitude", evidence.getLatitude()),
                 entry("longitude", evidence.getLongitude()),
+                entry("locationSource", evidence.getLocationSource()),
+                entry("locationAccuracyMeters", evidence.getLocationAccuracyMeters()),
+                entry("locationEventTime", evidence.getLocationEventTime() == null ? null : evidence.getLocationEventTime().toString()),
+                entry("locationOriginalTimestamp", evidence.getLocationOriginalTimestamp()),
+                entry("locationOriginalTimezone", evidence.getLocationOriginalTimezone()),
                 entry("sourceEvidenceId", evidence.getId()),
                 entry("aiReadyText", buildAiReadyText(evidence)),
+                entry("applicationSource", evidence.getApplicationSource()),
+                entry("direction", evidence.getCommunicationDirection()),
+                entry("callDurationSeconds", evidence.getCallDurationSeconds()),
+                entry("conversationIdentifier", evidence.getCommunicationGroup()),
                 entry("communicationParticipants", buildParticipants(evidence))
         )));
     }
@@ -190,6 +199,11 @@ public class EvidenceNormalizationService {
                 entry("location", resolvedLocation),
                 entry("latitude", evidence.getLatitude()),
                 entry("longitude", evidence.getLongitude()),
+                entry("locationSource", evidence.getLocationSource()),
+                entry("locationAccuracyMeters", evidence.getLocationAccuracyMeters()),
+                entry("locationEventTime", evidence.getLocationEventTime() == null ? null : evidence.getLocationEventTime().toString()),
+                entry("locationOriginalTimestamp", evidence.getLocationOriginalTimestamp()),
+                entry("locationOriginalTimezone", evidence.getLocationOriginalTimezone()),
                 entry("sourceEvidenceId", evidence.getId()),
                 entry("aiReadyText", buildAiReadyText(evidence))
         )));
@@ -232,6 +246,11 @@ public class EvidenceNormalizationService {
                 entry("location", clean(evidence.getLocation())),
                 entry("latitude", evidence.getLatitude()),
                 entry("longitude", evidence.getLongitude()),
+                entry("locationSource", evidence.getLocationSource()),
+                entry("locationAccuracyMeters", evidence.getLocationAccuracyMeters()),
+                entry("locationEventTime", evidence.getLocationEventTime() == null ? null : evidence.getLocationEventTime().toString()),
+                entry("locationOriginalTimestamp", evidence.getLocationOriginalTimestamp()),
+                entry("locationOriginalTimezone", evidence.getLocationOriginalTimezone()),
                 entry("sourceEvidenceId", evidence.getId()),
                 entry("aiReadyText", buildAiReadyText(evidence))
         )));

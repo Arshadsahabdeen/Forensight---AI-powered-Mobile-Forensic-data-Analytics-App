@@ -66,6 +66,13 @@ public class EvidenceFileController {
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(new UploadResponse(file, job, received.message()));
     }
 
+    @Operation(summary = "Enrich previously imported records from the preserved original")
+    @PostMapping("/evidence-files/{fileId}/reprocess")
+    @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR')")
+    public ResponseEntity<UploadResponse> reprocess(@PathVariable Long fileId, Authentication authentication) {
+        return accepted(fileService.reprocess(fileId, authentication), authentication);
+    }
+
     @GetMapping("/cases/{caseId}/evidence-files")
     @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
     public List<EvidenceFileResponse> list(@PathVariable Long caseId, Authentication authentication) {

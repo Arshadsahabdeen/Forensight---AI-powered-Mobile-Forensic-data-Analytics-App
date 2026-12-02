@@ -19,7 +19,7 @@ import java.time.Instant;
 )
 public class ProcessingJob {
 
-    public enum JobType { EVIDENCE_IMPORT }
+    public enum JobType { EVIDENCE_IMPORT, EVIDENCE_REPROCESS }
 
     public enum Status { QUEUED, RUNNING, SUCCEEDED, FAILED }
 

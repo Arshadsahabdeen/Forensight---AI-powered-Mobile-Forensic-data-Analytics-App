@@ -74,6 +74,63 @@ class EvidenceExtractorTest {
     }
 
     @Test
+    void extractsPairedCoordinatesAndSeparateGpsTimestampFromMessage() throws Exception {
+        var records = extractText("""
+                <report xmlns:r="urn:test">
+                  <r:telegramMessage sender="account-a" receiver="account-b">
+                    <timestamp>2026-10-01T09:00:00+02:00</timestamp>
+                    <body>Meet here</body>
+                    <pin latitude="41.5" longitude="18.7" provider="GPS" accuracyMeters="5.2">
+                      <timestamp>2026-10-01T08:57:00+02:00</timestamp>
+                    </pin>
+                  </r:telegramMessage>
+                  <navigationEntry lat="96.5" lon="18.7"/>
+                  <location><origin><lat>40</lat></origin><destination><lon>18</lon></destination></location>
+                </report>
+                """).records();
+        var message = records.getFirst();
+        assertThat(message.artifactType()).isEqualTo("CHAT");
+        assertThat(message.applicationSource()).isEqualTo("Telegram");
+        assertThat(message.source()).isEqualTo("account-a");
+        assertThat(message.latitude()).isEqualTo(41.5);
+        assertThat(message.longitude()).isEqualTo(18.7);
+        assertThat(message.locationSource()).isEqualTo("GPS");
+        assertThat(message.locationAccuracyMeters()).isEqualTo(5.2);
+        assertThat(message.timestamp().instant()).isEqualTo(Instant.parse("2026-10-01T07:00:00Z"));
+        assertThat(message.locationTimestamp().instant()).isEqualTo(Instant.parse("2026-10-01T06:57:00Z"));
+        assertThat(records.subList(1, 3)).allSatisfy(record -> {
+            assertThat(record.latitude()).isNull();
+            assertThat(record.longitude()).isNull();
+        });
+    }
+
+    @Test
+    void extractsGroupMetadataAndStructuredCallDurationWithoutInventingDirection() throws Exception {
+        var records = extractText("""
+                <UFDR>
+                  <chat app="WhatsApp" groupId="project-team">
+                    <message><sender>author</sender><body>Hello</body></message>
+                    <message><sender>peer</sender><body>Reply</body></message>
+                  </chat>
+                  <callLog><call direction="missed" durationSeconds="0" number="+1 202 555 0100"/></callLog>
+                  <callRecord><duration>PT2M5S</duration></callRecord>
+                </UFDR>
+                """).records();
+        assertThat(records).hasSize(4);
+        assertThat(records.getFirst().applicationSource()).isEqualTo("WhatsApp");
+        assertThat(records.getFirst().communicationGroup()).isEqualTo("project-team");
+        assertThat(records.getFirst().sourceRecordRef()).isEqualTo("/UFDR/chat[1]/message[1]");
+        assertThat(records.get(2).communicationDirection()).isEqualTo("missed");
+        assertThat(records.get(2).callDurationSeconds()).isZero();
+        assertThat(records.get(3).callDurationSeconds()).isEqualTo(125L);
+        assertThat(records.get(3).communicationDirection()).isNull();
+    }
+
+    private static EvidenceExtractor.ExtractionResult extractText(String xml) throws Exception {
+        return EvidenceExtractor.extract(XMLParser.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))));
+    }
+
+    @Test
     void doctypeAndExternalEntitiesAreRejected() {
         String xxe = """
                 <?xml version="1.0"?>

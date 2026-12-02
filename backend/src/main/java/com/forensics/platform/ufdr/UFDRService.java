@@ -47,7 +47,7 @@ public class UFDRService {
     }
 
     private record JobContext(Long jobId, Long caseId, Long fileId, String storageKey, String sha256,
-                              EvidenceSourceFile.SourceFormat format, String fileName, String actor) {}
+                              EvidenceSourceFile.SourceFormat format, String actor, boolean reprocess) {}
 
     public void process(Long jobId) {
         JobContext context;
@@ -57,7 +57,8 @@ public class UFDRService {
                 ProcessingJob job = jobRepository.findWithDetailsById(jobId).orElseThrow();
                 EvidenceSourceFile file = job.getEvidenceFile();
                 return new JobContext(jobId, job.getInvestigationCase().getId(), file.getId(), file.getStorageKey(),
-                        file.getSha256(), file.getSourceFormat(), file.getOriginalFileName(), job.getCreatedBy());
+                        file.getSha256(), file.getSourceFormat(), job.getCreatedBy(),
+                        job.getJobType() == ProcessingJob.JobType.EVIDENCE_REPROCESS);
             });
         } catch (RuntimeException ex) {
             log.error("Could not start processing job {}", jobId, ex);
@@ -89,17 +90,27 @@ public class UFDRService {
                     + parsed.extraction().rootElement() + ">.");
 
             jobService.progress(jobId, 60, "Saving records and normalizing evidence");
-            EvidenceImportService.ImportOutcome outcome = importService.persist(context.fileId(), parsed.extraction(), context.actor());
+            EvidenceImportService.ImportOutcome outcome = importService.persist(context.fileId(), parsed.extraction(),
+                    context.actor(), context.reprocess());
 
-            String summary = "Imported " + outcome.recordsCreated() + " record(s) to device '" + outcome.deviceName() + "'"
+            String summary = context.reprocess()
+                    ? "Reprocessed preserved original: " + outcome.recordsEnriched() + " existing record(s) enriched, "
+                      + outcome.recordsCreated() + " newly recognized record(s) imported, "
+                      + outcome.duplicatesSkipped() + " duplicate(s) skipped."
+                    : "Imported " + outcome.recordsCreated() + " record(s) to device '" + outcome.deviceName() + "'"
                     + (outcome.deviceCreated() ? " (device registered from file metadata)" : "")
                     + "; " + outcome.duplicatesSkipped() + " duplicate(s) skipped; "
                     + outcome.timestampIssues() + " record(s) with missing, assumed or unparseable timestamps.";
             jobService.succeed(jobId, summary);
-            auditService.record(new AuditService.Entry(null, context.actor(), "EVIDENCE_IMPORTED", summary, true,
+            auditService.record(new AuditService.Entry(null, context.actor(),
+                    context.reprocess() ? "EVIDENCE_REPROCESSED" : "EVIDENCE_IMPORTED", summary, true,
                     context.caseId(), "EVIDENCE_FILE", String.valueOf(context.fileId()), null));
             setJobDevice(jobId, outcome.deviceId());
         } catch (EvidenceFormatException ex) {
+            if (context.reprocess()) {
+                auditService.record(AuditService.Entry.of(context.actor(), "EVIDENCE_REPROCESS_REJECTED", ex.getMessage())
+                        .forCase(context.caseId()).entity("EVIDENCE_FILE", context.fileId()).failed());
+            }
             safeFail(jobId, ex.getMessage());
         } catch (UFDRImportService.DeviceConflictException ex) {
             safeFail(jobId, ex.getMessage());

@@ -55,6 +55,8 @@ public interface EvidenceRepository
 
     long countBySourceFileId(Long sourceFileId);
 
+    List<Evidence> findBySourceFileIdOrderById(Long sourceFileId);
+
     List<Evidence> findByDeviceId(Long deviceId);
 
     boolean existsByDeviceIdAndRecordHash(Long deviceId, String recordHash);
