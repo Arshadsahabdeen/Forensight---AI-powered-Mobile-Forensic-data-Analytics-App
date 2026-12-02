@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from 'luci
 
 export function Table({ children, minWidth = 720 }: { children: ReactNode; minWidth?: number }) {
   return (
-    <div className="overflow-x-auto">
+    <div className="relative max-w-full overflow-x-auto">
       <table className="w-full text-sm" style={{ minWidth }}>
         {children}
       </table>
@@ -31,7 +31,7 @@ export function SortableTh<T extends string>({ label, field, sort, direction, on
   const Icon = !active ? ArrowUpDown : direction === 'asc' ? ArrowUp : ArrowDown;
   return (
     <th scope="col" aria-sort={active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={`table-head px-4 py-2.5 ${className}`}>
-      <button type="button" onClick={() => onSort(field)} className="inline-flex items-center gap-1 uppercase hover:text-slate-900">
+      <button type="button" onClick={() => onSort(field)} className="inline-flex items-center gap-1 text-left hover:text-slate-950">
         {label}
         <Icon className={`h-3 w-3 ${active ? 'text-brand-700' : 'text-slate-400'}`} aria-hidden />
       </button>
@@ -47,7 +47,7 @@ export function Tr({ children, onClick, selected }: { children: ReactNode; onCli
   return (
     <tr
       onClick={onClick}
-      className={`border-b border-slate-100 last:border-0 ${onClick ? 'cursor-pointer hover:bg-slate-50' : ''} ${selected ? 'bg-brand-50/60' : ''}`}
+      className={`border-b border-slate-100 last:border-0 ${onClick ? 'cursor-pointer hover:bg-slate-50' : ''} ${selected ? 'bg-slate-100' : ''}`}
     >
       {children}
     </tr>

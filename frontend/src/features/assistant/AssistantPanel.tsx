@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Bot, FilePlus2, Sparkles } from 'lucide-react';
 import { askAssistant, getAssistantStatus } from '../../services/forensics';
@@ -22,9 +22,13 @@ const TASKS: { value: AssistantTask; label: string; hint: string; needsQuestion:
 
 const KIND_LABEL: Record<string, string> = { RECORD_FACT: 'Record', AGGREGATE: 'Aggregate', INFERENCE: 'Inference — verify' };
 
-export function AssistantPanel({ caseId, canCreateFindings, devices }: { caseId: number; canCreateFindings: boolean; devices: Pick<CaseDetail['devices'][number], 'id' | 'deviceName'>[] }) {
+export function AssistantPanel({ caseId, canCreateFindings, devices, initialSearch = '' }: { caseId: number; canCreateFindings: boolean; initialSearch?: string; devices: Pick<CaseDetail['devices'][number], 'id' | 'deviceName'>[] }) {
   const [task, setTask] = useState<AssistantTask>('SEARCH');
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(initialSearch);
+  useEffect(() => {
+    setQuestion(initialSearch);
+    if (initialSearch) setTask('SEARCH');
+  }, [initialSearch]);
   const [deviceId, setDeviceId] = useState('');
   const [error, setError] = useState('');
   const [evidenceId, setEvidenceId] = useState<number | null>(null);

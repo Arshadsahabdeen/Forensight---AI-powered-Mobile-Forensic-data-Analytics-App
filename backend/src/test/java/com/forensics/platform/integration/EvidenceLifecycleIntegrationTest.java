@@ -280,6 +280,26 @@ class EvidenceLifecycleIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.scope").value("ALL_CASES"));
     }
 
+    @Test
+    void dashboardSeparatesOngoingAndClosedCasesWithinTheInvestigatorsScope() throws Exception {
+        String admin = admin();
+        long ongoing = createCase(admin, "Aarav Sharma");
+        long closed = createCase(admin, "Aarav Sharma");
+        long restricted = createCase(admin, "Someone Else");
+        var caseDetails = body(mvc.perform(auth(get("/api/v1/cases/" + closed), admin)).andReturn()).get("overview");
+        var update = Map.of("caseNumber", caseDetails.get("caseNumber").asText(), "title", "Closed dashboard case",
+                "description", "Closed investigation", "status", "CLOSED", "priority", "LOW",
+                "leadInvestigator", "Aarav Sharma", "category", "Test", "caseType", "Mobile Forensics");
+        mvc.perform(auth(put("/api/v1/cases/" + closed), admin).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(update))).andExpect(status().isOk());
+
+        var dashboard = body(mvc.perform(auth(get("/api/v1/dashboard"), investigator()))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(dashboard.get("ongoingCases").findValuesAsText("id"))
+                .contains(Long.toString(ongoing)).doesNotContain(Long.toString(closed), Long.toString(restricted));
+        assertThat(dashboard.get("closedCases").findValuesAsText("id")).contains(Long.toString(closed));
+    }
+
     private static String sha256(byte[] content) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
     }

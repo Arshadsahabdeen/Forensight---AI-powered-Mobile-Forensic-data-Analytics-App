@@ -20,24 +20,25 @@ const WIDTH = 1000;
 const HEIGHT = 700;
 const TYPES: EntityType[] = ['DEVICE', 'PHONE', 'PERSON', 'ACCOUNT', 'LOCATION', 'EVENT'];
 const COLORS: Record<EntityType, string> = {
-  DEVICE: '#334155',
+  DEVICE: '#404040',
   PHONE: '#1d4ed8',
   PERSON: '#047857',
   ACCOUNT: '#7c3aed',
   LOCATION: '#b45309',
-  EVENT: '#94a3b8'
+  EVENT: '#a3a3a3'
 };
 
 type Selection = { kind: 'node' | 'edge'; id: string } | null;
 
-export function RelationshipExplorer({ caseId, devices, allowComparison = false }: { caseId: number; devices: Pick<CaseDetail['devices'][number], 'id' | 'deviceName'>[]; allowComparison?: boolean }) {
+export function RelationshipExplorer({ caseId, devices, allowComparison = false, initialSearch = '' }: { caseId: number; devices: Pick<CaseDetail['devices'][number], 'id' | 'deviceName'>[]; allowComparison?: boolean; initialSearch?: string }) {
   const [deviceId, setDeviceId] = useState('');
   const [compareCaseId, setCompareCaseId] = useState<number>();
   const [includeEvents, setIncludeEvents] = useState(false);
   const [windowMinutes, setWindowMinutes] = useState(15);
   const [types, setTypes] = useState<Set<EntityType>>(new Set(TYPES));
   const [basis, setBasis] = useState<'ALL' | 'VERIFIED_RECORD' | 'INFERRED'>('ALL');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch);
+  useEffect(() => setSearch(initialSearch), [initialSearch]);
   const [focus, setFocus] = useState<string | null>(null);
   const [hops, setHops] = useState(1);
   const [selection, setSelection] = useState<Selection>(null);
@@ -362,7 +363,7 @@ function GraphCanvas({ nodes, edges, positions, matches, highlighted, selection,
               <g key={rel.id} data-edge onClick={(event) => { event.stopPropagation(); onSelect({ kind: 'edge', id: rel.id }); }} className="cursor-pointer">
                 <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="transparent" strokeWidth={10 / transform.k} />
                 <line x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-                  stroke={selected ? '#1d4ed8' : rel.basis === 'INFERRED' ? '#d97706' : '#64748b'}
+                  stroke={selected ? '#171717' : rel.basis === 'INFERRED' ? '#d97706' : '#737373'}
                   strokeOpacity={faded ? 0.12 : 0.75}
                   strokeWidth={(selected ? 2.5 : Math.min(4, 0.8 + Math.log2(rel.recordCount + 1) * 0.6)) / transform.k}
                   strokeDasharray={rel.basis === 'INFERRED' ? `${6 / transform.k} ${4 / transform.k}` : undefined} />
@@ -382,7 +383,7 @@ function GraphCanvas({ nodes, edges, positions, matches, highlighted, selection,
                 onClick={(event) => { event.stopPropagation(); onSelect({ kind: 'node', id: node.id }); }}
                 onDoubleClick={(event) => { event.stopPropagation(); onFocus(node.id); }}>
                 <title>{`${humanize(node.type)}: ${node.label} (${node.evidenceCount} records)`}</title>
-                {(selected || matched) && <circle r={radius + 5 / transform.k} fill="none" stroke={matched && !selected ? '#f59e0b' : '#1d4ed8'} strokeWidth={2 / transform.k} />}
+                {(selected || matched) && <circle r={radius + 5 / transform.k} fill="none" stroke={matched && !selected ? '#f59e0b' : '#171717'} strokeWidth={2 / transform.k} />}
                 {node.type === 'DEVICE' ? (
                   <rect x={-radius} y={-radius} width={radius * 2} height={radius * 2} rx={2} fill={COLORS[node.type]} />
                 ) : node.type === 'LOCATION' ? (
@@ -391,7 +392,7 @@ function GraphCanvas({ nodes, edges, positions, matches, highlighted, selection,
                   <circle r={radius} fill={COLORS[node.type]} />
                 )}
                 {label && (
-                  <text y={radius + 12 / transform.k} textAnchor="middle" fontSize={11 / transform.k} fill="#0f172a" stroke="#f8fafc" strokeWidth={3 / transform.k} paintOrder="stroke">
+                  <text y={radius + 12 / transform.k} textAnchor="middle" fontSize={11 / transform.k} fill="#171717" stroke="#fafafa" strokeWidth={3 / transform.k} paintOrder="stroke">
                     {node.label.length > 28 ? `${node.label.slice(0, 27)}…` : node.label}
                   </text>
                 )}
@@ -428,7 +429,7 @@ function RelationshipTable({ edges, entityById, onSelect }: { edges: GraphRelati
 function Legend() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-200 px-4 py-2 text-xs text-slate-600">
-      <span className="flex items-center gap-1"><svg width="22" height="6" aria-hidden><line x1="0" y1="3" x2="22" y2="3" stroke="#64748b" strokeWidth="2" /></svg>Stated by records</span>
+      <span className="flex items-center gap-1"><svg width="22" height="6" aria-hidden><line x1="0" y1="3" x2="22" y2="3" stroke="#737373" strokeWidth="2" /></svg>Stated by records</span>
       <span className="flex items-center gap-1"><svg width="22" height="6" aria-hidden><line x1="0" y1="3" x2="22" y2="3" stroke="#d97706" strokeWidth="2" strokeDasharray="5 3" /></svg>Inferred</span>
       <span>■ device · ◆ location · ● identifier / person · line weight = number of records</span>
     </div>

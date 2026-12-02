@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useUrlSearch } from '../../hooks/useUrlSearch';
+import { useEffect, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Download, ShieldCheck } from 'lucide-react';
 import { downloadFile } from '../../services/api';
@@ -18,13 +19,14 @@ import type { ChainVerification } from '../../types/api';
 
 export default function AuditLogsPage() {
   const toast = useToast();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useUrlSearch();
   const [action, setAction] = useState('');
   const [username, setUsername] = useState('');
   const [result, setResult] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [page, setPage] = useState(0);
+  useEffect(() => setPage(0), [search]);
   const [size, setSize] = useState(50);
   const [chain, setChain] = useState<ChainVerification | null>(null);
   const debouncedSearch = useDebounce(search);
@@ -53,7 +55,7 @@ export default function AuditLogsPage() {
         </div>
       )}
       <Card>
-        <div className="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 border-b border-slate-200 p-4 md:grid-cols-3 xl:grid-cols-6">
           <SearchInput className="xl:col-span-2" aria-label="Search" placeholder="Search description, actor, action, IP…" value={search} onChange={(event) => { setSearch(event.target.value); reset(); }} />
           <Select aria-label="Action" value={action} onChange={(event) => { setAction(event.target.value); reset(); }}>
             <option value="">All actions</option>
@@ -65,9 +67,9 @@ export default function AuditLogsPage() {
             <option value="success">Successful</option>
             <option value="failed">Failed / denied</option>
           </Select>
-          <div className="flex gap-2 xl:col-span-6">
-            <Input aria-label="From (UTC)" type="datetime-local" value={from} onChange={(event) => { setFrom(event.target.value); reset(); }} className="max-w-[220px]" />
-            <Input aria-label="To (UTC)" type="datetime-local" value={to} onChange={(event) => { setTo(event.target.value); reset(); }} className="max-w-[220px]" />
+          <div className="grid min-w-0 gap-2 sm:grid-cols-2 md:col-span-3 xl:col-span-6">
+            <Input aria-label="From (UTC)" type="datetime-local" value={from} onChange={(event) => { setFrom(event.target.value); reset(); }} className="min-w-0 sm:max-w-[220px]" />
+            <Input aria-label="To (UTC)" type="datetime-local" value={to} onChange={(event) => { setTo(event.target.value); reset(); }} className="min-w-0 sm:max-w-[220px]" />
           </div>
         </div>
         {logs.isLoading ? <SkeletonRows rows={10} columns={5} /> : logs.isError ? (

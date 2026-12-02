@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, RefreshCw, RotateCcw } from 'lucide-react';
 import { getJob, getJobs, retryJob } from '../../services/forensics';
@@ -22,9 +22,23 @@ export default function ProcessingPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const { canWrite } = usePermissions();
-  const [status, setStatus] = useState('');
-  const [caseId, setCaseId] = useState<number | undefined>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const status = searchParams.get('status') ?? '';
+  function setStatus(value: string) {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set('status', value);
+    else next.delete('status');
+    setSearchParams(next, { replace: true });
+  }
+  const caseId = Number(searchParams.get('caseId')) || undefined;
+  function setCaseId(id: number | undefined) {
+    const next = new URLSearchParams(searchParams);
+    if (id) next.set('caseId', String(id));
+    else next.delete('caseId');
+    setSearchParams(next, { replace: true });
+  }
   const [page, setPage] = useState(0);
+  useEffect(() => setPage(0), [caseId, status]);
   const [size, setSize] = useState(25);
   const [selected, setSelected] = useState<number | null>(null);
 
@@ -83,7 +97,7 @@ export default function ProcessingPage() {
                     <Td className="mono">#{job.id}<p className="text-slate-400">attempt {job.attempts}</p></Td>
                     <Td className="max-w-[220px]"><p className="truncate">{job.fileName ?? '—'}</p><p className="text-xs text-slate-500">by {job.createdBy}</p></Td>
                     <Td className="text-xs"><Link to={`/cases/${job.caseId}?tab=files`} className="link" onClick={(event) => event.stopPropagation()}>{job.caseNumber}</Link><p className="text-slate-500">{job.deviceName ?? '—'}</p></Td>
-                    <Td><StatusBadge value={job.status} />{job.errorMessage && <p className="mt-1 max-w-[240px] text-xs text-red-700 line-clamp-2">{job.errorMessage}</p>}</Td>
+                    <Td><StatusBadge value={job.status} />{job.errorMessage && <p className="mt-1 max-w-[280px] break-words text-xs text-red-700">{job.errorMessage}</p>}</Td>
                     <Td className="w-40"><JobProgress job={job} /></Td>
                     <Td className="whitespace-nowrap text-xs text-slate-500">{formatRelative(job.startedAt ?? job.createdAt)}</Td>
                     <Td>

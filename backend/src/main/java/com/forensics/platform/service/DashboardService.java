@@ -106,10 +106,11 @@ public class DashboardService {
         long reportsAwaiting = reports.stream().filter(r -> r.getSnapshotJson() != null && !"REVIEWED".equals(r.getStatus())).count();
         ReviewStats review = new ReviewStats(findingsNeedingReview, reports.size(), reportsAwaiting);
 
-        List<RecentCase> recentCases = caseRepository.findAll(caseScope, PageRequest.of(0, 8, Sort.by(Sort.Direction.DESC, "updatedAt"))).stream()
-                .map(c -> new RecentCase(c.getId(), c.getCaseNumber(), c.getTitle(), c.getStatus().name(), c.getPriority().name(),
-                        c.getLeadInvestigator(), c.getUpdatedAt()))
-                .toList();
+        List<RecentCase> recentCases = casesForDashboard(caseScope, 8);
+        List<RecentCase> ongoingCases = casesForDashboard(caseScope.and((root, query, cb) ->
+                root.get("status").in(CaseStatus.OPEN, CaseStatus.ACTIVE, CaseStatus.ON_HOLD)), 6);
+        List<RecentCase> closedCases = casesForDashboard(caseScope.and((root, query, cb) ->
+                cb.equal(root.get("status"), CaseStatus.CLOSED)), 3);
 
         List<AuditLog> activity;
         if (all) {
@@ -125,6 +126,14 @@ public class DashboardService {
                 .toList();
 
         return new DashboardResponse(all ? "ALL_CASES" : "ASSIGNED_CASES", Instant.now(), cases, evidence, processing, review,
-                recentCases, recentActivities);
+                recentCases, recentActivities, ongoingCases, closedCases);
+    }
+
+    private List<RecentCase> casesForDashboard(Specification<InvestigationCase> scope, int limit) {
+        return caseRepository.findAll(scope, PageRequest.of(0, limit,
+                        Sort.by(Sort.Direction.DESC, "updatedAt", "id"))).stream()
+                .map(c -> new RecentCase(c.getId(), c.getCaseNumber(), c.getTitle(), c.getStatus().name(), c.getPriority().name(),
+                        c.getLeadInvestigator(), c.getUpdatedAt()))
+                .toList();
     }
 }

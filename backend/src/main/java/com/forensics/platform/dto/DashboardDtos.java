@@ -33,6 +33,8 @@ public class DashboardDtos {
             ProcessingStats processing,
             ReviewStats review,
             List<RecentCase> recentCases,
-            List<Activity> recentActivities
+            List<Activity> recentActivities,
+            List<RecentCase> ongoingCases,
+            List<RecentCase> closedCases
     ) {}
 }

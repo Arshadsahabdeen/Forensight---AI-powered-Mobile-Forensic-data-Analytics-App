@@ -56,7 +56,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 }
 
 const alertStyles = {
-  info: { box: 'border-sky-200 bg-sky-50 text-sky-900', icon: Info },
+  info: { box: 'border-slate-200 bg-slate-50 text-slate-900', icon: Info },
   success: { box: 'border-emerald-200 bg-emerald-50 text-emerald-900', icon: CheckCircle2 },
   warning: { box: 'border-amber-200 bg-amber-50 text-amber-900', icon: AlertTriangle },
   danger: { box: 'border-red-200 bg-red-50 text-red-900', icon: XCircle }

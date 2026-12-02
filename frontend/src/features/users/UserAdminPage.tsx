@@ -1,3 +1,4 @@
+import { useUrlSearch } from '../../hooks/useUrlSearch';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { KeyRound, Lock, Unlock, UserPlus } from 'lucide-react';
@@ -23,7 +24,7 @@ export default function UserAdminPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const { user: me } = useAuth();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useUrlSearch();
   const [createOpen, setCreateOpen] = useState(false);
   const [resetFor, setResetFor] = useState<AdminUser | null>(null);
   const [statusChange, setStatusChange] = useState<{ user: AdminUser; enabled: boolean } | null>(null);

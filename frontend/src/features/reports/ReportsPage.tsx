@@ -1,3 +1,4 @@
+import { useUrlSearch } from '../../hooks/useUrlSearch';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FileText } from 'lucide-react';
@@ -12,7 +13,7 @@ import { ReportList } from './ReportList';
 
 export default function ReportsPage() {
   const [caseId, setCaseId] = useState<number | undefined>();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useUrlSearch();
   const [status, setStatus] = useState('');
   const reports = useQuery({ queryKey: ['reports', caseId ?? 'all'], queryFn: () => getReports(caseId) });
   const term = search.trim().toLowerCase();

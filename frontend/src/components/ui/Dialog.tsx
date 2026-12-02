@@ -61,18 +61,18 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabIndex={-1}
-        className={`flex max-h-[92vh] w-full ${width} flex-col rounded-t-lg bg-white shadow-overlay sm:rounded-lg`}>
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+        className={`flex max-h-[92vh] w-full ${width} flex-col rounded-t-2xl bg-white shadow-overlay sm:rounded-xl`}>
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-slate-50 px-4 py-4 sm:px-5">
           <div>
             <h2 id="dialog-title" className="text-base font-semibold text-slate-900">{title}</h2>
-            {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
+            {description && <p className="mt-1 break-words text-sm text-slate-600">{description}</p>}
           </div>
           <button type="button" data-close onClick={onClose} aria-label="Close" className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-5 py-3">{footer}</div>}
+        <div className="min-h-0 overflow-y-auto px-4 py-4 sm:px-5">{children}</div>
+        {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 sm:px-5">{footer}</div>}
       </div>
     </div>,
     document.body
@@ -102,24 +102,25 @@ export function ConfirmDialog({ open, title, message, confirmLabel = 'Confirm', 
   );
 }
 
-export function Drawer({ open, onClose, title, subtitle, children, actions }: {
+export function Drawer({ open, onClose, title, subtitle, children, actions, narrow = false }: {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
   subtitle?: ReactNode;
   children: ReactNode;
   actions?: ReactNode;
+  narrow?: boolean;
 }) {
   const panelRef = useModalBehaviour(open, onClose);
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/30" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabIndex={-1}
-        className="flex h-full w-full max-w-2xl flex-col bg-white shadow-overlay">
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+        className={`flex h-full w-full flex-col bg-white shadow-overlay ${narrow ? 'max-w-sm' : 'max-w-2xl'}`}>
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-slate-50 px-4 py-4 sm:px-5">
           <div className="min-w-0">
-            <h2 id="drawer-title" className="truncate text-base font-semibold text-slate-900">{title}</h2>
-            {subtitle && <div className="mt-0.5 text-sm text-slate-500">{subtitle}</div>}
+            <h2 id="drawer-title" className="break-words text-base font-semibold text-slate-950">{title}</h2>
+            {subtitle && <div className="mt-1 break-words text-sm text-slate-600">{subtitle}</div>}
           </div>
           <div className="flex items-center gap-2">
             {actions}

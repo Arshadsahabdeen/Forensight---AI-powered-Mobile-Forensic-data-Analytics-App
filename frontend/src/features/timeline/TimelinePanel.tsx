@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AlertTriangle, History, Info } from 'lucide-react';
 import { getTimeline } from '../../services/forensics';
@@ -16,14 +16,15 @@ import type { CaseDetail, TimelineEvent } from '../../types/api';
 
 const CATEGORIES = ['COMMUNICATION', 'LOCATION', 'CONTACT', 'MEDIA', 'BROWSER', 'ACCOUNT', 'OTHER'];
 
-export function TimelinePanel({ caseId, devices, initialDeviceId }: {
+export function TimelinePanel({ caseId, devices, initialDeviceId, initialSearch = '' }: {
   caseId: number;
   devices: Pick<CaseDetail['devices'][number], 'id' | 'deviceName'>[];
   initialDeviceId?: number;
+  initialSearch?: string;
 }) {
   const [deviceId, setDeviceId] = useState(initialDeviceId ? String(initialDeviceId) : '');
   const [category, setCategory] = useState('');
-  const [entity, setEntity] = useState('');
+  const [entity, setEntity] = useState(initialSearch);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [flaggedOnly, setFlaggedOnly] = useState(false);
@@ -31,6 +32,7 @@ export function TimelinePanel({ caseId, devices, initialDeviceId }: {
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(100);
   const [selected, setSelected] = useState<number | null>(null);
+  useEffect(() => { setEntity(initialSearch); setPage(0); }, [initialSearch]);
   const debouncedEntity = useDebounce(entity);
   const invalidRange = Boolean(from && to && from > to);
 

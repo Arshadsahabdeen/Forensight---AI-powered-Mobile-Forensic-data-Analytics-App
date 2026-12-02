@@ -14,18 +14,18 @@ export function useSelectedCase() {
   const caseId = params.get('caseId') ? Number(params.get('caseId')) : undefined;
   const detail = useQuery({ queryKey: ['case', caseId], queryFn: () => getCase(caseId!), enabled: caseId !== undefined });
   const select = (id: number | undefined) => setParams(id ? { caseId: String(id) } : {}, { replace: true });
-  return { caseId, detail, select };
+  return { caseId, detail, select, search: params.get('search') ?? '' };
 }
 
 export default function TimelinePage() {
-  const { caseId, detail, select } = useSelectedCase();
+  const { caseId, detail, select, search } = useSelectedCase();
   return (
     <>
       <PageHeader title="Timeline" description="Chronological view of a case's evidence, normalized to UTC with original timestamps preserved."
         actions={<CasePicker value={caseId} onChange={select} className="w-72" />} />
       {!caseId && <Card><EmptyState icon={<History className="h-6 w-6" />} title="Select a case" description="Choose a case to build its timeline." /></Card>}
       {caseId && detail.isLoading && <Skeleton className="h-64" />}
-      {caseId && detail.data && <TimelinePanel caseId={caseId} devices={detail.data.devices} />}
+      {caseId && detail.data && <TimelinePanel initialSearch={search} caseId={caseId} devices={detail.data.devices} />}
       {caseId && detail.isError && <Card><EmptyState title="This case is not available" description="It may not exist or you may not have access." /></Card>}
     </>
   );

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useUrlSearch } from '../../hooks/useUrlSearch';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { HardDrive, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -27,10 +28,11 @@ export default function DeviceListPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const { canWrite, isAdmin } = usePermissions();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useUrlSearch();
   const [status, setStatus] = useState('');
   const [caseId, setCaseId] = useState<number | undefined>();
   const [page, setPage] = useState(0);
+  useEffect(() => setPage(0), [search]);
   const [size, setSize] = useState(25);
   const [sort, setSort] = useState<SortField>('updatedAt');
   const [direction, setDirection] = useState<'asc' | 'desc'>('desc');

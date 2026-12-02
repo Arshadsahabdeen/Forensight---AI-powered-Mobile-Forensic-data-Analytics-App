@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Lock } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { friendlyError } from '../../services/errors';
 import { SESSION_NOTICE_KEY } from '../../services/api';
@@ -56,46 +56,61 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 flex justify-center">
-          <Logo />
+    <main className="grid min-h-dvh grid-rows-[auto_1fr] bg-white lg:grid-cols-[minmax(360px,2fr)_3fr] lg:grid-rows-1">
+      <aside className="flex flex-col border-b border-slate-200 bg-slate-100 px-6 py-6 sm:px-10 lg:border-b-0 lg:border-r lg:px-12 lg:py-10 xl:px-16">
+        <Logo />
+        <div className="mt-7 max-w-md lg:my-auto lg:py-16">
+          <h2 className="text-balance text-xl font-semibold leading-tight tracking-tight text-slate-950 lg:text-4xl">
+            Digital evidence workspace
+          </h2>
+          <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-600 lg:mt-4 lg:text-base">
+            Manage evidence, trace its chain of custody, and connect records across devices.
+          </p>
+          <ul className="mt-8 hidden divide-y divide-slate-200 border-y border-slate-200 text-sm font-medium text-slate-800 lg:block">
+            <li className="py-3">Verify original evidence files</li>
+            <li className="py-3">Compare devices and cases</li>
+            <li className="py-3">Turn findings into reviewable reports</li>
+          </ul>
         </div>
-        <div className="rounded-lg border border-slate-200 bg-white p-6 shadow-card">
-          <h1 className="text-lg font-semibold text-slate-900">Sign in</h1>
-          <p className="mt-1 text-sm text-slate-500">Access is restricted to authorized investigation staff. Activity is audited.</p>
+        <p className="hidden text-xs text-slate-600 lg:block">For authorized investigation staff. Sign-in activity is audited.</p>
+      </aside>
 
-          <form onSubmit={submit} noValidate className="mt-6 space-y-4">
+      <section aria-labelledby="sign-in-heading" className="flex items-start justify-center px-6 py-10 sm:px-10 lg:items-center lg:py-16">
+        <div className="w-full max-w-sm">
+          <h1 id="sign-in-heading" className="text-3xl font-semibold tracking-tight text-slate-950">Sign in</h1>
+          <p className="mt-2 text-sm leading-relaxed text-slate-600">Use your Forensight account to open your workspace.</p>
+
+          <form onSubmit={submit} noValidate className="mt-8 space-y-5">
             {notice && <Alert tone="info">{notice}</Alert>}
             {error && <Alert tone="danger">{error}</Alert>}
             <Field label="Username or email" error={errors.username}>
               {(props) => (
-                <Input {...props} autoComplete="username" autoFocus value={username} onChange={(event) => setUsername(event.target.value)} />
+                <Input {...props} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+                  value={username} onChange={(event) => setUsername(event.target.value)} className="h-11" />
               )}
             </Field>
             <Field label="Password" error={errors.password}>
               {(props) => (
                 <div className="relative">
-                  <Input {...props} type={showPassword ? 'text' : 'password'} autoComplete="current-password" value={password}
-                    onChange={(event) => setPassword(event.target.value)} className="pr-10" />
-                  <button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-700">
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  <Input {...props} name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password"
+                    value={password} onChange={(event) => setPassword(event.target.value)} className="h-11 pr-12" />
+                  <button type="button" onClick={() => setShowPassword((value) => !value)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute inset-y-1 right-1 inline-flex w-10 items-center justify-center rounded text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+                    {showPassword ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
                   </button>
                 </div>
               )}
             </Field>
-            <Button type="submit" className="w-full" loading={submitting} icon={<Lock className="h-4 w-4" />}>
-              Sign in
-            </Button>
+            <Button type="submit" className="!h-11 w-full" loading={submitting}>Sign in</Button>
           </form>
-        </div>
-        {import.meta.env.DEV && (
-          <p className="mt-4 text-center text-xs text-slate-500">
-            Development accounts: admin / Admin@123 · investigator / Investigator@123 · reviewer / Reviewer@123
+
+          <p className="mt-6 border-t border-slate-200 pt-4 text-sm leading-relaxed text-slate-600">
+            <span className="font-medium text-slate-900">Need access?</span> Contact your Forensight administrator.
           </p>
-        )}
-      </div>
-    </div>
+          <p className="mt-4 text-xs text-slate-600 lg:hidden">For authorized investigation staff. Sign-in activity is audited.</p>
+        </div>
+      </section>
+    </main>
   );
 }

@@ -664,6 +664,8 @@ export interface DashboardData {
   review: { findingsNeedingReview: number; reportsTotal: number; reportsAwaitingReview: number };
   recentCases: { id: number; caseNumber: string; title: string; status: CaseStatus; priority: CasePriority; leadInvestigator: string; updatedAt: string }[];
   recentActivities: ActivityItem[];
+  ongoingCases: DashboardData['recentCases'];
+  closedCases: DashboardData['recentCases'];
 }
 
 export interface Metric {

@@ -13,6 +13,7 @@ import {
   Users,
   X
 } from 'lucide-react';
+import { useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
 import { Logo } from '../common/Logo';
 import { useAuth } from '../../contexts/AuthContext';
@@ -50,30 +51,38 @@ const sections: { title: string; items: { label: string; path: string; icon: typ
   }
 ];
 
-export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function Sidebar({ open, onClose, collapsed = false }: { open: boolean; onClose: () => void; collapsed?: boolean }) {
   const { hasRole } = useAuth();
-  const nav = (
-    <nav aria-label="Main" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [open, onClose]);
+  const nav = (compact: boolean) => (
+    <nav aria-label="Main" className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto px-3 py-5">
       {sections.map((section) => {
         const items = section.items.filter((item) => hasRole(item.roles));
         if (items.length === 0) return null;
         return (
           <div key={section.title}>
-            <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{section.title}</p>
+            <p className={compact ? 'sr-only' : 'whitespace-nowrap px-2 pb-1 text-xs font-medium text-slate-600'}>{section.title}</p>
             <ul className="space-y-0.5">
               {items.map(({ label, path, icon: Icon }) => (
                 <li key={path}>
                   <NavLink
                     to={path}
+                    aria-label={label}
+                    title={compact ? label : undefined}
                     onClick={onClose}
                     className={({ isActive }) =>
-                      `flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors ${
-                        isActive ? 'bg-brand-50 font-medium text-brand-800' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      `flex items-center gap-2.5 overflow-hidden rounded-md px-2 py-1.5 text-sm transition-colors ${
+                        isActive ? 'bg-slate-200 font-semibold text-slate-950' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950'
                       }`
                     }
                   >
                     <Icon className="h-4 w-4 shrink-0" aria-hidden />
-                    {label}
+                    <span className={compact ? 'sr-only' : 'whitespace-nowrap'}>{label}</span>
                   </NavLink>
                 </li>
               ))}
@@ -86,23 +95,20 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
 
   return (
     <>
-      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-slate-200 bg-white lg:flex">
-        <div className="flex h-14 items-center border-b border-slate-200 px-4">
-          <Logo />
-        </div>
-        {nav}
+      <aside id="desktop-navigation" className={`workspace-sidebar no-print fixed bottom-0 left-0 top-16 z-20 hidden flex-col border-r border-slate-200 bg-slate-50 lg:flex ${collapsed ? 'w-16' : 'w-60'}`}>
+        {nav(collapsed)}
       </aside>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
           <div className="absolute inset-0 bg-slate-900/40" onClick={onClose} />
-          <aside className="absolute inset-y-0 left-0 flex w-64 flex-col bg-white shadow-overlay">
+          <aside className="absolute inset-y-0 left-0 flex w-64 flex-col bg-slate-50 shadow-overlay">
             <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
               <Logo />
               <button type="button" aria-label="Close navigation" onClick={onClose} className="rounded p-1 text-slate-500 hover:bg-slate-100">
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {nav}
+            {nav(false)}
           </aside>
         </div>
       )}

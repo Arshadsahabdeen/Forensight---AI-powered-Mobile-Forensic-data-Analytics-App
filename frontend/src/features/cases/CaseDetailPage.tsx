@@ -138,7 +138,7 @@ function Overview({ data, onTab }: { data: CaseDetail; onTab: (tab: string) => v
         <Card className="xl:col-span-2">
           <CardHeader title="Case details" />
           <CardBody>
-            <p className="mb-4 whitespace-pre-wrap text-sm text-slate-700">{o.description}</p>
+            <p className="mb-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">{o.description}</p>
             <KeyValueList items={[
               { label: 'Case number', value: o.caseNumber },
               { label: 'Lead investigator', value: o.leadInvestigator },

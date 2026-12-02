@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useUrlSearch } from '../../hooks/useUrlSearch';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ClipboardList, FolderPlus, Pencil, Trash2 } from 'lucide-react';
@@ -25,10 +26,11 @@ export default function CaseListPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const { canWrite, isAdmin } = usePermissions();
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useUrlSearch();
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('');
   const [page, setPage] = useState(0);
+  useEffect(() => setPage(0), [search]);
   const [size, setSize] = useState(25);
   const [sort, setSort] = useState<SortField>('updatedAt');
   const [direction, setDirection] = useState<'asc' | 'desc'>('desc');
@@ -104,7 +106,7 @@ export default function CaseListPage() {
                 {cases.data.items.map((item) => (
                   <Tr key={item.id} onClick={() => navigate(`/cases/${item.id}`)}>
                     <Td><Link to={`/cases/${item.id}`} onClick={(event) => event.stopPropagation()} className="link">{item.caseNumber}</Link></Td>
-                    <Td className="max-w-xs"><p className="truncate text-slate-900">{item.title}</p><p className="text-xs text-slate-500">{item.category}</p></Td>
+                    <Td className="max-w-xs"><p className="break-words text-slate-900">{item.title}</p><p className="text-xs text-slate-500">{item.category}</p></Td>
                     <Td><StatusBadge value={item.status} /></Td>
                     <Td><StatusBadge value={item.priority} /></Td>
                     <Td>{item.leadInvestigator}</Td>

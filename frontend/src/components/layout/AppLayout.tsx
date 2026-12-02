@@ -9,6 +9,7 @@ import { useAuth } from '../../contexts/AuthContext';
 
 export function AppLayout() {
   const [navOpen, setNavOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const { hasRole } = useAuth();
   const policy = useQuery({ queryKey: ['session-policy'], queryFn: getSessionPolicy, staleTime: 5 * 60_000 });
   useIdleLogout(policy.data?.sessionTimeoutMinutes);
@@ -18,9 +19,9 @@ export function AppLayout() {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">
         Skip to content
       </a>
-      <Sidebar open={navOpen} onClose={() => setNavOpen(false)} />
-      <div className="lg:pl-60">
-        <Topbar onMenu={() => setNavOpen(true)} />
+      <Topbar onMenu={() => setNavOpen(true)} collapsed={collapsed} onCollapse={() => setCollapsed((value) => !value)} />
+      <Sidebar open={navOpen} collapsed={collapsed} onClose={() => setNavOpen(false)} />
+      <div className={`workspace-content ${collapsed ? 'lg:pl-16' : 'lg:pl-60'}`}>
         {policy.data?.maintenanceMode && (
           <div role="status" className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-sm text-amber-900">
             Maintenance mode is on. {hasRole(['ADMIN']) ? 'Only administrators can make changes.' : 'Changes are temporarily disabled.'}

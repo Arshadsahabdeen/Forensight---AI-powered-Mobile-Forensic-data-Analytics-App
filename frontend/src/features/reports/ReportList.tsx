@@ -57,7 +57,7 @@ export function ReportList({ reports, showCase = false }: { reports: ReportSumma
             <Tr key={report.id}>
               <Td>
                 <Link to={`/reports/${report.id}`} className="link">{report.reportNumber ?? `Report #${report.id}`}</Link>
-                <p className="max-w-xs truncate text-xs text-slate-500">{report.title}</p>
+                <p className="max-w-xs break-words text-xs text-slate-500">{report.title}</p>
               </Td>
               {showCase && <Td>{report.caseId ? <Link className="link" to={`/cases/${report.caseId}`}>{report.caseNumber}</Link> : '—'}</Td>}
               <Td>
