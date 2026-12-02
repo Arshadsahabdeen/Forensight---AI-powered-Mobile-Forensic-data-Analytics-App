@@ -35,6 +35,13 @@ Proprietary vendor report formats (for example, Cellebrite's `report.xml` model/
 </UFDR>
 ```
 
+### Geospatial and communication fields
+
+- Include latitude and longitude together on a record or a nested coordinate element. Supported coordinate fields include `latitude`/`lat`/`gpsLatitude` and `longitude`/`lon`/`lng`/`gpsLongitude`. Where available, include a `locationSource`/`provider` and `accuracyMeters` or `horizontalAccuracy`. Include `locationTimestamp` or `gpsTimestamp` for a GPS time distinct from the artifact time.
+- Supported location tags include `navigation`, `navigationEntry`, `mapLocation`, `gpsPoint`, `geotag`, and `applicationLocation`. Photo, video, Wi-Fi, and messaging records with reported coordinates also appear in the location analysis.
+- In addition to the communication tags above, use `callLog`, `callRecord`, `smsMessage`, `instantMessage`, `whatsappMessage`, `telegramMessage`, and `emailMessage`. Fields include source application, original direction, group/conversation/thread identifier, and duration in seconds, clock notation, or ISO-8601 duration. Structured XML leaves and common record attributes are accepted.
+- From **Case → Files & integrity**, use **Reprocess** on a previously processed file to populate new derived fields from the stored original. The operation verifies SHA-256 and uses the source references to preserve existing evidence IDs.
+
 ### Timestamps
 
 | Source text | Stored as | Status |

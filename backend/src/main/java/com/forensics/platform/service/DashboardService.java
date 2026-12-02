@@ -24,11 +24,13 @@ public class DashboardService {
     private final InvestigationFindingRepository findingRepository;
     private final ProcessingJobService jobService;
     private final CaseAccessService caseAccessService;
+    private final CommunicationRepository communicationRepository;
 
     public DashboardService(CaseRepository caseRepository, DeviceRepository deviceRepository, EvidenceRepository evidenceRepository,
                             EvidenceSourceFileRepository fileRepository, ReportRepository reportRepository,
                             AuditLogRepository auditLogRepository, InvestigationFindingRepository findingRepository,
-                            ProcessingJobService jobService, CaseAccessService caseAccessService) {
+                            ProcessingJobService jobService, CaseAccessService caseAccessService,
+                            CommunicationRepository communicationRepository) {
         this.caseRepository = caseRepository;
         this.deviceRepository = deviceRepository;
         this.evidenceRepository = evidenceRepository;
@@ -38,6 +40,7 @@ public class DashboardService {
         this.findingRepository = findingRepository;
         this.jobService = jobService;
         this.caseAccessService = caseAccessService;
+        this.communicationRepository = communicationRepository;
     }
 
     @Transactional(readOnly = true)
@@ -94,12 +97,11 @@ public class DashboardService {
             byType.sort(Comparator.comparingLong(ChartMetric::value).reversed());
         }
         long locationRecords = none ? 0 : evidenceRepository.count((root, query, cb) -> cb.and(
-                all ? cb.conjunction() : root.get("device").get("investigationCase").get("id").in(caseIds),
+                all ? cb.isNotNull(root.get("device").get("investigationCase").get("id"))
+                        : root.get("device").get("investigationCase").get("id").in(caseIds),
                 cb.between(root.<Double>get("latitude"), -90.0, 90.0),
                 cb.between(root.<Double>get("longitude"), -180.0, 180.0)));
-        long communicationRecords = byType.stream()
-                .filter(metric -> EvidenceCategories.resolve(metric.label()) == NormalizedEvidenceCategory.COMMUNICATION)
-                .mapToLong(ChartMetric::value).sum();
+        long communicationRecords = communicationRepository.countAcrossCases(scope);
         EvidenceStats evidence = new EvidenceStats(devices, records, files, integrity, byType.stream().limit(10).toList(),
                 locationRecords, communicationRecords);
 

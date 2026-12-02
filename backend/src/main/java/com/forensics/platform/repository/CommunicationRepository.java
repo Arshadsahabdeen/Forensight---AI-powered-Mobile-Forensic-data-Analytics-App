@@ -16,11 +16,22 @@ import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 @Repository
 public class CommunicationRepository {
+    private static final Set<String> ARTIFACT_TYPES = Set.of(
+            "CALL", "CALLS", "CALL_LOG", "SMS", "MMS", "EMAIL", "E_MAIL", "CHAT", "MESSAGE", "MESSAGES",
+            "MESSAGING_APP", "WHATSAPP", "TELEGRAM");
+
+    private static final String ARTIFACT_TYPE_FILTER =
+            "upper(replace(replace(e.artifact_type, ' ', '_'), '-', '_')) IN ("
+                    + ARTIFACT_TYPES.stream().sorted().map(type -> "'" + type + "'").collect(Collectors.joining(",")) + ")";
+
     /** An inline projection keeps Hibernate free to upgrade the existing evidence schema. */
     private static final String COMMUNICATION_SOURCE = """
             WITH artifacts AS (
@@ -31,8 +42,7 @@ public class CommunicationRepository {
                 upper(replace(replace(e.artifact_type, ' ', '_'), '-', '_')) AS raw_type
               FROM evidence e
               JOIN device d ON d.id = e.device_id
-              WHERE upper(replace(replace(e.artifact_type, ' ', '_'), '-', '_')) IN
-                ('CALL','CALLS','CALL_LOG','SMS','MMS','EMAIL','E_MAIL','CHAT','MESSAGE','MESSAGES','MESSAGING_APP','WHATSAPP','TELEGRAM')
+              WHERE %s
             ),
             classified AS (
               SELECT a.*,
@@ -91,8 +101,8 @@ public class CommunicationRepository {
               original_timestamp, original_timezone, timestamp_status, phone_number, contact_name, raw_contact, communication_group,
               communication_direction AS original_direction, application_source AS original_application
             FROM identified
-            """.formatted(identifierExpression("raw_contact"), identifierExpression("source"),
-            identifierExpression("target"));
+            """.formatted(ARTIFACT_TYPE_FILTER, identifierExpression("raw_contact"),
+            identifierExpression("source"), identifierExpression("target"));
 
     private static final String RECORD_COLUMNS = """
             id, device_id, device_name, sender, receiver, contact, direction, type, event_time, duration_seconds,
@@ -114,6 +124,19 @@ public class CommunicationRepository {
 
     public CommunicationRepository(NamedParameterJdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public long countAcrossCases(Optional<Set<Long>> scope) {
+        if (scope.isPresent() && scope.get().isEmpty()) return 0;
+        String sql = "SELECT count(*) FROM evidence e JOIN device d ON d.id = e.device_id WHERE " + ARTIFACT_TYPE_FILTER;
+        MapSqlParameterSource params = new MapSqlParameterSource();
+        if (scope.isPresent()) {
+            sql += " AND d.investigation_case_id IN (:caseIds)";
+            params.addValue("caseIds", scope.get());
+        } else {
+            sql += " AND d.investigation_case_id IS NOT NULL";
+        }
+        return Objects.requireNonNull(jdbc.queryForObject(sql, params, Long.class));
     }
 
     public long count(long caseId, Filter filter, Integer day, Integer hour) {

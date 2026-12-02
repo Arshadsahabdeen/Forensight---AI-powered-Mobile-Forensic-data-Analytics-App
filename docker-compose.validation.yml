@@ -1,0 +1,20 @@
+# Local validation only. Use a separate Compose project name to isolate both data volumes.
+services:
+  postgres:
+    container_name: forensight-analysis-check-db
+    ports: !reset []
+  ai-service:
+    container_name: forensight-analysis-check-ai
+    environment:
+      AI_ALLOW_EXTERNAL_PROCESSING: "false"
+    ports: !reset []
+  backend:
+    container_name: forensight-analysis-check-api
+    environment:
+      FRONTEND_URL: http://127.0.0.1:13000
+      SEED_DEVELOPMENT_USERS: "true"
+      SEED_DEMO_CASES: "false"
+    ports: !override ["127.0.0.1:18080:8080"]
+  frontend:
+    container_name: forensight-analysis-check-web
+    ports: !override ["127.0.0.1:13000:80"]

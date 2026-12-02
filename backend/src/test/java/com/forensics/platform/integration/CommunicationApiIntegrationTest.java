@@ -152,6 +152,27 @@ class CommunicationApiIntegrationTest extends IntegrationTestSupport {
                 .isEqualTo(1L);
     }
 
+    @Test
+    void dashboardUsesTheSameCommunicationTypesAndCaseScopeAsTheAnalytics() throws Exception {
+        String administrator = admin();
+        String assigned = investigator();
+        long caseId = createCase(administrator, "Aarav Sharma");
+        long foreignCase = createCase(administrator, "Another investigator");
+        String dashboardPath = "/api/v1/dashboard";
+        long before = body(mvc.perform(auth(get(dashboardPath), assigned)).andReturn())
+                .at("/evidence/communicationRecords").asLong();
+        importSample(assigned, caseId, "device-a-android.xml");
+        importSample(administrator, foreignCase, "sample-basic.xml");
+        jdbc.update("""
+                UPDATE evidence SET artifact_type = 'TELEGRAM'
+                WHERE artifact_type = 'PHOTO' AND device_id IN (SELECT id FROM device WHERE investigation_case_id = ?)
+                """, caseId);
+        long caseTotal = body(mvc.perform(auth(get(route(caseId) + "/stats"), assigned)).andReturn()).path("total").asLong();
+        assertThat(caseTotal).isEqualTo(7);
+        mvc.perform(auth(get(dashboardPath), assigned)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.evidence.communicationRecords").value(before + caseTotal));
+    }
+
     private static String route(long id) {
         return "/api/v1/cases/" + id + "/communications";
     }
