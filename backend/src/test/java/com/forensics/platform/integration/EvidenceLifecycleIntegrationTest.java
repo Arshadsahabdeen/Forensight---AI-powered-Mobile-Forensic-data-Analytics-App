@@ -5,6 +5,7 @@ import com.forensics.platform.service.EvidenceStorageService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -27,6 +28,43 @@ class EvidenceLifecycleIntegrationTest extends IntegrationTestSupport {
 
     @Autowired
     private EvidenceStorageService storageService;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void reprocessingBackfillsLegacyMetadataWithoutReplacingEvidence() throws Exception {
+        String administrator = admin();
+        long caseId = createCase(administrator, "Aarav Sharma");
+        byte[] original = """
+                <UFDR><device><model>Migration fixture</model></device>
+                  <call><direction>incoming</direction><duration>42</duration><phone>5550120</phone></call>
+                  <location lat="12.1" lon="77.2" provider="GPS" accuracyMeters="8"/>
+                </UFDR>
+                """.getBytes(StandardCharsets.UTF_8);
+        JsonNode first = body(upload(administrator, caseId, "legacy-metadata.xml", original)).get("file");
+        long fileId = first.get("id").asLong();
+        List<Long> ids = jdbc.queryForList("SELECT id FROM evidence WHERE source_file_id = ? ORDER BY id", Long.class, fileId);
+        assertThat(ids).hasSize(2);
+        jdbc.update("UPDATE evidence SET location_source = NULL, location_accuracy_meters = NULL, "
+                + "communication_direction = NULL, call_duration_seconds = NULL WHERE source_file_id = ?", fileId);
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(auth(post("/api/v1/evidence-files/{fileId}/reprocess", fileId), administrator))
+                    .andExpect(status().isAccepted())
+                    .andExpect(jsonPath("$.job.status").value("SUCCEEDED"))
+                    .andExpect(jsonPath("$.file.recordsExtracted").value(2))
+                    .andExpect(jsonPath("$.file.sha256").value(first.get("sha256").asText()));
+        }
+        assertThat(jdbc.queryForList("SELECT id FROM evidence WHERE source_file_id = ? ORDER BY id", Long.class, fileId))
+                .containsExactlyElementsOf(ids);
+        assertThat(jdbc.queryForObject("SELECT call_duration_seconds FROM evidence WHERE id = ?", Long.class, ids.getFirst()))
+                .isEqualTo(42L);
+        assertThat(jdbc.queryForObject("SELECT location_source FROM evidence WHERE id = ?", String.class, ids.getLast()))
+                .isEqualTo("GPS");
+        assertThat(Files.readAllBytes(storageService.resolve("case-" + caseId + "/" + sha256(original) + ".xml")))
+                .containsExactly(original);
+    }
 
     @Test
     void uploadHashesStoresAndImportsWithProvenance() throws Exception {

@@ -93,7 +93,15 @@ public class DashboardService {
             merged.forEach((label, value) -> byType.add(new ChartMetric(label, value)));
             byType.sort(Comparator.comparingLong(ChartMetric::value).reversed());
         }
-        EvidenceStats evidence = new EvidenceStats(devices, records, files, integrity, byType.stream().limit(10).toList());
+        long locationRecords = none ? 0 : evidenceRepository.count((root, query, cb) -> cb.and(
+                all ? cb.conjunction() : root.get("device").get("investigationCase").get("id").in(caseIds),
+                cb.between(root.<Double>get("latitude"), -90.0, 90.0),
+                cb.between(root.<Double>get("longitude"), -180.0, 180.0)));
+        long communicationRecords = byType.stream()
+                .filter(metric -> EvidenceCategories.resolve(metric.label()) == NormalizedEvidenceCategory.COMMUNICATION)
+                .mapToLong(ChartMetric::value).sum();
+        EvidenceStats evidence = new EvidenceStats(devices, records, files, integrity, byType.stream().limit(10).toList(),
+                locationRecords, communicationRecords);
 
         var jobs = jobService.list(null, null, 0, 8, authentication);
         ProcessingStats processing = new ProcessingStats(jobs.queued(), jobs.running(), jobs.failed(), jobs.items());

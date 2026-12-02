@@ -27,7 +27,8 @@ public record InvestigationReportDto(
         List<String> limitations,
         List<AuditEntry> auditTrail,
         AuditChainStatus auditChain,
-        String disclaimer
+        String disclaimer,
+        AnalysisSection investigationAnalysis
 ) {
 
     public record CaseSection(Long id, String caseNumber, String title, String description, String status, String priority,
@@ -55,6 +56,15 @@ public record InvestigationReportDto(
                                  String reviewStatus, boolean aiGenerated, String aiEngine, String createdBy,
                                  String reviewedBy, Instant reviewedAt, String reviewComment,
                                  Instant earliestEventTime, List<EvidenceRef> evidence) {}
+
+    public record AnalysisSection(long locationRecords, double observedDistanceMeters, int locationClusters,
+                                  long potentialCoOccurrences, boolean geospatialTruncated,
+                                  long communicationRecords, long incomingRecords, long outgoingRecords, long missedCalls,
+                                  long callDurationSeconds, boolean communicationBaselineAvailable, boolean communicationLimited,
+                                  List<AnalysisLine> locations, List<AnalysisLine> communicationPatterns,
+                                  List<AnalysisLine> reviewedAnomalies, long reviewedAnomalyCount) {}
+
+    public record AnalysisLine(String title, String detail, List<Long> evidenceIds) {}
 
     public record EventEntry(Instant eventTime, String timestampStatus, String flags, EvidenceRef evidence) {}
 

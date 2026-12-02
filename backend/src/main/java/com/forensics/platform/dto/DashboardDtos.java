@@ -19,7 +19,8 @@ public class DashboardDtos {
 
     public record CaseStats(long total, long active, long openHighPriority, List<ChartMetric> byStatus, List<ChartMetric> byPriority) {}
 
-    public record EvidenceStats(long devices, long records, long files, Map<String, Long> filesByIntegrity, List<ChartMetric> recordsByType) {}
+    public record EvidenceStats(long devices, long records, long files, Map<String, Long> filesByIntegrity, List<ChartMetric> recordsByType,
+                                long locationRecords, long communicationRecords) {}
 
     public record ProcessingStats(long queued, long running, long failed, List<ProcessingJobResponse> recentJobs) {}
 

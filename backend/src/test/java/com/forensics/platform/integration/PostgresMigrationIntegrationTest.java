@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Runs the full Flyway migration chain (V1-V11) against a real PostgreSQL 16 server, followed by
+ * Runs the full Flyway migration chain against a real PostgreSQL 16 server, followed by
  * Hibernate's schema update, then exercises PostgreSQL-specific behaviour (append-only audit trigger,
  * timestamp round trips) through the API.
  */
@@ -61,7 +61,10 @@ class PostgresMigrationIntegrationTest extends IntegrationTestSupport {
     void allMigrationsApplyCleanlyOnAFreshDatabase() {
         List<String> versions = jdbcTemplate.queryForList(
                 "select version from flyway_schema_history where success = true and version is not null order by installed_rank", String.class);
-        assertThat(versions).contains("1", "5", "9", "10", "11");
+        assertThat(versions).contains("1", "5", "9", "10", "11", "12", "13", "14");
+        assertThat(jdbcTemplate.queryForList("""
+                select indexname from pg_indexes where schemaname = 'public' and tablename = 'evidence'
+                """, String.class)).contains("idx_evidence_geo_device_time", "idx_evidence_geo_device_type_time");
         Integer failed = jdbcTemplate.queryForObject("select count(*) from flyway_schema_history where success = false", Integer.class);
         assertThat(failed).isZero();
     }
@@ -92,6 +95,11 @@ class PostgresMigrationIntegrationTest extends IntegrationTestSupport {
         JsonNode timeline = body(mvc.perform(auth(get("/api/v1/timeline").param("caseId", String.valueOf(caseId)), admin)).andReturn());
         // 2026-07-14T09:12:00+05:30 must round-trip as exactly 03:42 UTC regardless of the server timezone.
         assertThat(timeline.get("events").findValuesAsText("eventTime")).contains("2026-07-14T03:42:00Z");
+
+        mvc.perform(auth(get("/api/v1/cases/" + caseId + "/geospatial/points")
+                        .param("startTime", "2026-07-14T05:30:00Z"), admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.items[0].timestamp").value("2026-07-14T05:32:10Z"));
 
         JsonNode report = body(mvc.perform(auth(post("/api/v1/cases/" + caseId + "/reports"), admin)
                 .contentType(MediaType.APPLICATION_JSON).content("{\"includeFullTimeline\":true}")).andExpect(status().isOk()).andReturn());

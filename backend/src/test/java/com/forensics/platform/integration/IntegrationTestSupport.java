@@ -2,17 +2,22 @@ package com.forensics.platform.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeAll;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import javax.sql.DataSource;
 import java.nio.file.Files;
+import java.sql.SQLException;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -26,6 +31,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 abstract class IntegrationTestSupport {
 
     private static final AtomicInteger CASE_COUNTER = new AtomicInteger();
+
+    @BeforeAll
+    static void createH2CommunicationSchema(@Autowired DataSource dataSource) throws SQLException {
+        boolean h2;
+        try (var connection = dataSource.getConnection()) {
+            h2 = "H2".equals(connection.getMetaData().getDatabaseProductName());
+        }
+        if (h2) {
+            new ResourceDatabasePopulator(new ClassPathResource("communication-test-h2.sql")).execute(dataSource);
+        }
+    }
 
     @Autowired
     protected MockMvc mvc;

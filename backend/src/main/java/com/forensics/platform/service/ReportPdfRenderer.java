@@ -119,6 +119,7 @@ public class ReportPdfRenderer {
                 {"Timestamp derivation", mapText(o.recordsByTimestampStatus())}
         }, false);
 
+        appendInvestigationAnalysis(h, r.investigationAnalysis());
         h.append("<h2>5. Findings (chronological narrative)</h2>");
         if (r.findings().isEmpty()) {
             h.append("<p class=\"muted\">No findings were recorded.</p>");
@@ -197,6 +198,35 @@ public class ReportPdfRenderer {
         }
         h.append("</body></html>");
         return h.toString();
+    }
+
+    private void appendInvestigationAnalysis(StringBuilder h, AnalysisSection analysis) {
+        if (analysis == null) return;
+        h.append("<h3>Geospatial and communication analysis</h3>");
+        table(h, new String[][]{
+                {"Location records", String.valueOf(analysis.locationRecords())},
+                {"Straight-line observations", String.format(java.util.Locale.ROOT, "%.0f m", analysis.observedDistanceMeters())},
+                {"Location clusters", String.valueOf(analysis.locationClusters())},
+                {"Potential co-occurrences", String.valueOf(analysis.potentialCoOccurrences())},
+                {"Communication records", String.valueOf(analysis.communicationRecords())},
+                {"Incoming / outgoing / missed", analysis.incomingRecords() + " / " + analysis.outgoingRecords() + " / " + analysis.missedCalls()},
+                {"Recorded call duration", analysis.callDurationSeconds() + " seconds"},
+                {"Reviewed anomalies", String.valueOf(analysis.reviewedAnomalyCount())}
+        }, false);
+        if (analysis.geospatialTruncated()) h.append("<p>Geospatial analysis reached its evidence or pair limit.</p>");
+        if (analysis.communicationLimited()) h.append("<p>Case-wide behavioral analysis exceeded the report record limit.</p>");
+        else if (!analysis.communicationBaselineAvailable()) h.append("<p>Insufficient historical records for a behavioral baseline.</p>");
+        h.append("<p>Straight-line distances estimate movement between recorded positions. Potential co-occurrences are investigative leads.</p>");
+        for (var lines : java.util.List.of(analysis.locations(), analysis.communicationPatterns(), analysis.reviewedAnomalies())) {
+            for (var item : lines) {
+                h.append("<h4>").append(e(item.title())).append("</h4><p>").append(multiline(item.detail())).append("</p>");
+                if (!item.evidenceIds().isEmpty()) {
+                    h.append("<p class=\"small\">Evidence IDs ");
+                    h.append(e(item.evidenceIds().stream().map(id -> "#" + id).collect(java.util.stream.Collectors.joining(", "))));
+                    h.append("</p>");
+                }
+            }
+        }
     }
 
     private void evidenceTable(StringBuilder h, List<EvidenceRef> refs) {

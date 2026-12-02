@@ -88,6 +88,26 @@ public final class CorrelationEngine {
         return new Identifier("account:" + trimmed.toLowerCase(Locale.ROOT), "ACCOUNT", trimmed);
     }
 
+
+    /**
+     * Builds the communication-focused projection of the evidence correlation graph.
+     * Full dialing identifiers are retained in this projection.
+     */
+    public static com.forensics.platform.dto.CommunicationDtos.Graph communicationGraph(
+            List<com.forensics.platform.repository.CommunicationRepository.GraphRecord> records,
+            int maxNodes, boolean truncated) {
+        return CommunicationGraph.build(records, maxNodes, truncated);
+    }
+
+    static Identifier communicationIdentifier(String raw, boolean exactPhone) {
+        Identifier identifier = communicationIdentifier(raw);
+        if (exactPhone && identifier != null && "PHONE".equals(identifier.type())) {
+            String normalized = identifier.raw().replaceAll("[^+0-9]", "");
+            return new Identifier("phone:" + normalized, "PHONE", normalized);
+        }
+        return identifier;
+    }
+
     public static Identifier person(String name) {
         if (name == null || name.isBlank()) {
             return null;

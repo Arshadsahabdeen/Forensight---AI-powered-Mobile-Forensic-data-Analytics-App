@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.forensics.platform.dto.CommunicationDtos.Filter;
 import com.forensics.platform.dto.InvestigationReportDto;
 import com.forensics.platform.dto.InvestigationReportDto.*;
 import com.forensics.platform.dto.ReportDtos.*;
@@ -62,13 +63,15 @@ public class ReportService {
     private final WorkspaceService workspaceService;
     private final AuditService auditService;
     private final ReportPdfRenderer pdfRenderer;
+    private final GeoService geoService;
+    private final CommunicationService communicationService;
     private final ObjectMapper snapshotMapper;
 
     public ReportService(CaseAccessService caseAccessService, CaseRepository caseRepository, DeviceRepository deviceRepository,
                          EvidenceRepository evidenceRepository, EvidenceSourceFileRepository fileRepository,
                          EvidenceBookmarkRepository bookmarkRepository, ReportRepository reportRepository,
                          AuditLogRepository auditLogRepository, WorkspaceService workspaceService, AuditService auditService,
-                         ReportPdfRenderer pdfRenderer) {
+                         ReportPdfRenderer pdfRenderer, GeoService geoService, CommunicationService communicationService) {
         this.caseAccessService = caseAccessService;
         this.caseRepository = caseRepository;
         this.deviceRepository = deviceRepository;
@@ -80,6 +83,8 @@ public class ReportService {
         this.workspaceService = workspaceService;
         this.auditService = auditService;
         this.pdfRenderer = pdfRenderer;
+        this.geoService = geoService;
+        this.communicationService = communicationService;
         // Dedicated mapper: stable ISO-8601 timestamps so the stored snapshot and its hash are deterministic.
         this.snapshotMapper = new ObjectMapper()
                 .registerModule(new JavaTimeModule())
@@ -98,7 +103,7 @@ public class ReportService {
         boolean fullTimeline = request != null && Boolean.TRUE.equals(request.includeFullTimeline());
         boolean includeAudit = request == null || request.includeAuditTrail() == null || request.includeAuditTrail();
 
-        InvestigationReportDto snapshot = buildSnapshot(investigationCase, reportNumber, title, now, actor, fullTimeline, includeAudit);
+        InvestigationReportDto snapshot = buildSnapshot(investigationCase, reportNumber, title, now, actor, fullTimeline, includeAudit, authentication);
         String json;
         try {
             json = snapshotMapper.writeValueAsString(snapshot);
@@ -141,7 +146,8 @@ public class ReportService {
     }
 
     InvestigationReportDto buildSnapshot(InvestigationCase c, String reportNumber, String title, Instant now,
-                                         CaseAccessService.Actor actor, boolean fullTimeline, boolean includeAudit) {
+                                         CaseAccessService.Actor actor, boolean fullTimeline, boolean includeAudit,
+                                         Authentication authentication) {
         Long caseId = c.getId();
         List<Evidence> evidence = evidenceRepository.findAllForCase(caseId).stream().sorted(Comparator.comparing(Evidence::getId)).toList();
         Map<Long, Evidence> byId = evidence.stream().collect(Collectors.toMap(Evidence::getId, e -> e));
@@ -184,6 +190,8 @@ public class ReportService {
                 f.reviewedBy(), f.reviewedAt(), f.reviewComment(), f.earliestEventTime(),
                 f.evidence().stream().map(ReportService::ref).toList())).toList();
 
+        AnalysisSection investigationAnalysis = analysis(caseId, evidence, authentication);
+
         // Key events: every record cited by a reported finding or bookmarked; or the full dated timeline on request.
         Map<Long, List<TimelineEventDto.Flag>> flags = TimelineService.computeFlags(evidence, now);
         Set<Long> eventIds = new TreeSet<>();
@@ -191,6 +199,9 @@ public class ReportService {
             evidence.forEach(e -> eventIds.add(e.getId()));
         } else {
             findings.forEach(f -> f.evidence().forEach(ref -> eventIds.add(ref.evidenceId())));
+            investigationAnalysis.locations().forEach(item -> eventIds.addAll(item.evidenceIds()));
+            investigationAnalysis.communicationPatterns().forEach(item -> eventIds.addAll(item.evidenceIds()));
+            investigationAnalysis.reviewedAnomalies().forEach(item -> eventIds.addAll(item.evidenceIds()));
             bookmarkRepository.findByCaseIdOrderByCreatedAtDesc(caseId).forEach(b -> eventIds.add(b.getEvidence().getId()));
         }
         List<EventEntry> events = eventIds.stream().map(byId::get).filter(Objects::nonNull)
@@ -219,7 +230,35 @@ public class ReportService {
                 "This report presents records extracted by the platform and findings recorded by investigators. Correlations and "
                         + "AI-assisted content are interpretations that require verification against the cited source records. "
                         + "Hash verification shows that stored files are unchanged since import within this platform; it does not by "
-                        + "itself establish legal admissibility.");
+                        + "itself establish legal admissibility.", investigationAnalysis);
+    }
+
+    private AnalysisSection analysis(long caseId, List<Evidence> evidence, Authentication authentication) {
+        var geo = geoService.reportSummary(caseId, evidence.stream()
+                .filter(record -> record.getLatitude() != null && record.getLongitude() != null)
+                .map(Evidence::getId).toList(), authentication);
+        var locations = geo.clusters().stream().limit(10).map(cluster -> new AnalysisLine(
+                cluster.deviceName() + " recorded location cluster",
+                String.format(Locale.ROOT, "%.5f, %.5f | %d observations across %d visits | %d seconds observed dwell",
+                        cluster.latitude(), cluster.longitude(), cluster.observationCount(), cluster.visitCount(),
+                        cluster.observedDwellSeconds()), cluster.evidenceIds().stream().limit(20).toList())).toList();
+        var stats = communicationService.stats(caseId, Filter.all());
+        boolean communicationLimited = stats.total() > 100_000;
+        var behavior = communicationLimited ? null : communicationService.behavior(caseId, Filter.all(), 30, 7);
+        var patterns = behavior == null ? List.<AnalysisLine>of() : behavior.findings().stream().limit(10)
+                .map(item -> new AnalysisLine(item.type(), item.description(), item.evidenceIds())).toList();
+        var reviewedPage = communicationService.anomalies(caseId, Filter.all(), 0, 20, true);
+        var reviewed = reviewedPage.content().stream().map(anomaly -> new AnalysisLine(
+                "Device #" + anomaly.deviceId() + " | " + anomaly.type() + " | " + anomaly.status(),
+                String.format(Locale.ROOT, "%s to %s | Score %.3f (%s) | Reviewed by %s on %s. %s%s",
+                        anomaly.windowStart(), anomaly.windowEnd(), anomaly.score(), anomaly.method(),
+                        anomaly.reviewedBy(), anomaly.reviewedAt(), anomaly.explanation(),
+                        anomaly.notes() == null || anomaly.notes().isBlank() ? "" : " Investigator notes: " + anomaly.notes()),
+                anomaly.evidenceIds())).toList();
+        return new AnalysisSection(geo.locationCount(), geo.totalDistanceMeters(), geo.clusters().size(),
+                geo.potentialCoOccurrences(), geo.analysisTruncated(), stats.total(), stats.incoming(), stats.outgoing(),
+                stats.missed(), stats.totalCallDurationSeconds(), behavior != null && behavior.sufficientData(),
+                communicationLimited, locations, patterns, reviewed, reviewedPage.totalElements());
     }
 
     private static List<String> limitations(List<Evidence> evidence, List<EvidenceSourceFile> files, List<FindingSection> findings,
