@@ -1,0 +1,21 @@
+# Dedicated meeting demo. This project uses its own database and evidence volumes.
+services:
+  postgres:
+    container_name: forensight-demo-db
+    ports: !reset []
+  ai-service:
+    container_name: forensight-demo-ai
+    environment:
+      AI_ALLOW_EXTERNAL_PROCESSING: "false"
+    ports: !reset []
+  backend:
+    container_name: forensight-demo-api
+    environment:
+      FRONTEND_URL: http://localhost:3000,http://127.0.0.1:3000,http://127.0.0.1:13100,http://localhost:13100
+      JWT_SECRET: ${FORENSIGHT_DEMO_JWT_SECRET:?Set a dedicated JWT signing key for the demo in .env}
+      SEED_DEVELOPMENT_USERS: "true"
+      SEED_DEMO_CASES: "false"
+    ports: !reset []
+  frontend:
+    container_name: forensight-demo-web
+    ports: !override ["127.0.0.1:3000:80", "127.0.0.1:13100:80"]

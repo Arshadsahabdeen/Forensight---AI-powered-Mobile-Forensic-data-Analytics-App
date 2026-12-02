@@ -43,7 +43,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-compose-development-secret-change-before-production-at-least-sixty-four-characters-long}
       JWT_ACCESS_EXPIRATION: ${JWT_ACCESS_EXPIRATION:-900000}
       JWT_REFRESH_EXPIRATION: ${JWT_REFRESH_EXPIRATION:-604800000}
-      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000,http://localhost:5173}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000,http://localhost:5173},http://localhost:${FORENSIGHT_WEB_PORT:-3000},http://127.0.0.1:${FORENSIGHT_WEB_PORT:-3000}
       SEED_DEVELOPMENT_USERS: ${SEED_DEVELOPMENT_USERS:-true}
       SEED_DEMO_CASES: ${SEED_DEMO_CASES:-true}
       AI_SERVICE_URL: http://ai-service:8000
@@ -76,7 +76,7 @@ services:
         VITE_MAP_TILE_ATTRIBUTION: ${VITE_MAP_TILE_ATTRIBUTION:-}
     container_name: forensic-frontend
     ports:
-      - "3000:80"
+      - "${FORENSIGHT_WEB_BIND:-0.0.0.0}:${FORENSIGHT_WEB_PORT:-3000}:80"
     healthcheck:
       test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/"]
       interval: 10s
