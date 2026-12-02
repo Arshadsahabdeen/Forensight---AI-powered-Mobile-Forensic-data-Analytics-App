@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AlertTriangle, History, Info } from 'lucide-react';
 import { getTimeline } from '../../services/forensics';
@@ -187,6 +188,11 @@ function EventRow({ event, onOpen }: { event: TimelineEvent; onOpen: (id: number
           )}
         </div>
       </button>
+      {event.caseId && event.eventTime && <div className="px-5 pb-3 sm:pl-[142px]">
+        <Link className="link text-xs" to={'/communications?' + new URLSearchParams({ caseId: String(event.caseId), incident: event.eventTime }).toString()}>
+          Compare communications around this event
+        </Link>
+      </div>}
     </li>
   );
 }

@@ -17,6 +17,7 @@ import { Dialog } from '../../components/ui/Dialog';
 import { Table, Td, Th, Tr } from '../../components/ui/Table';
 import { BASIS_LABELS, formatBytes, formatUtc, humanize } from '../../lib/format';
 import type { EvidenceRef, ReportSnapshot } from '../../types/api';
+import { EvidenceDrawer } from '../evidence/EvidenceDrawer';
 
 export default function ReportViewPage() {
   const { id } = useParams();
@@ -192,6 +193,8 @@ function SnapshotView({ snapshot: s, sha, verified, reviewedBy, reviewedAt }: { 
         </CardBody>
       </Card>
 
+      {s.investigationAnalysis && <ReportAnalysis analysis={s.investigationAnalysis} />}
+
       <Card>
         <CardHeader title="5. Findings (chronological narrative)" />
         {s.findings.length === 0 ? <CardBody><p className="text-sm text-slate-500">No findings were recorded.</p></CardBody> : (
@@ -265,5 +268,51 @@ function SnapshotView({ snapshot: s, sha, verified, reviewedBy, reviewedAt }: { 
       </Card>
       <p className="text-center text-xs text-slate-400"><Link to={`/cases/${c.id}`} className="link">Open case {c.caseNumber}</Link></p>
     </div>
+  );
+}
+
+function ReportAnalysis({ analysis }: { analysis: NonNullable<ReportSnapshot['investigationAnalysis']> }) {
+  const [selectedEvidence, setSelectedEvidence] = useState<number | null>(null);
+  const groups = [
+    { title: 'Location clusters', items: analysis.locations },
+    { title: 'Communication patterns', items: analysis.communicationPatterns },
+    { title: 'Reviewed anomalies', items: analysis.reviewedAnomalies },
+  ];
+  return (
+    <Card>
+      <CardHeader title="Geospatial and communication analysis" />
+      <CardBody className="space-y-4">
+        <KeyValueList items={[
+          { label: 'Location records', value: analysis.locationRecords },
+          { label: 'Straight-line distance', value: `${Math.round(analysis.observedDistanceMeters).toLocaleString()} m` },
+          { label: 'Location clusters', value: analysis.locationClusters },
+          { label: 'Potential co-occurrences', value: analysis.potentialCoOccurrences },
+          { label: 'Communication records', value: analysis.communicationRecords },
+          { label: 'Incoming / outgoing / missed', value: `${analysis.incomingRecords} / ${analysis.outgoingRecords} / ${analysis.missedCalls}` },
+          { label: 'Recorded call duration', value: `${analysis.callDurationSeconds.toLocaleString()} s` },
+          { label: 'Reviewed anomalies', value: analysis.reviewedAnomalyCount },
+        ]} />
+        <p className="text-sm text-slate-500">Distances are straight-line estimates between recorded positions. Co-occurrences are investigative leads.</p>
+        {analysis.geospatialTruncated && <p className="text-sm">Geospatial analysis reached its evidence or pair limit.</p>}
+        {analysis.communicationLimited
+          ? <p className="text-sm">The case exceeded the report limit for behavioral analysis.</p>
+          : !analysis.communicationBaselineAvailable && <p className="text-sm">Insufficient historical records for a behavioral baseline.</p>}
+        {groups.filter(group => group.items.length > 0).map(group => (
+          <section key={group.title} className="space-y-2">
+            <h3 className="font-semibold">{group.title}</h3>
+            {group.items.map((item, index) => (
+              <div key={`${item.title}-${index}`} className="space-y-1 rounded-lg border border-slate-200 p-3">
+                <p className="text-sm font-medium">{item.title}</p>
+                <p className="whitespace-pre-line text-sm text-slate-600">{item.detail}</p>
+                <div className="flex flex-wrap gap-1">
+                  {item.evidenceIds.map(id => <Button key={id} size="sm" variant="secondary" onClick={() => setSelectedEvidence(id)}>Evidence #{id}</Button>)}
+                </div>
+              </div>
+            ))}
+          </section>
+        ))}
+        <EvidenceDrawer evidenceId={selectedEvidence} onClose={() => setSelectedEvidence(null)} onSelect={setSelectedEvidence} />
+      </CardBody>
+    </Card>
   );
 }

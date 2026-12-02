@@ -40,7 +40,14 @@ export default function ProcessingPage() {
   const [page, setPage] = useState(0);
   useEffect(() => setPage(0), [caseId, status]);
   const [size, setSize] = useState(25);
-  const [selected, setSelected] = useState<number | null>(null);
+  const jobId = Number(searchParams.get('jobId'));
+  const selected = Number.isSafeInteger(jobId) && jobId > 0 ? jobId : null;
+  const setSelected = (id: number | null) => {
+    const next = new URLSearchParams(searchParams);
+    if (id) next.set('jobId', String(id));
+    else next.delete('jobId');
+    setSearchParams(next, { replace: true });
+  };
 
   const params = { status, caseId, page, size };
   const jobs = useQuery({

@@ -3,6 +3,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
+ARG VITE_MAP_TILE_URL
+ARG VITE_MAP_TILE_ATTRIBUTION
 RUN npm run build
 
 FROM nginx:1.27-alpine

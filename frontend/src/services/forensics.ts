@@ -111,6 +111,7 @@ export async function uploadEvidenceFile(caseId: number, file: File, deviceId?: 
   });
   return data;
 }
+export const reprocessEvidenceFile = async (id: number) => (await api.post<UploadResponse>(`/evidence-files/${id}/reprocess`)).data;
 export const getEvidenceFiles = async (caseId: number) => (await api.get<EvidenceFile[]>(`/cases/${caseId}/evidence-files`)).data;
 export const verifyEvidenceFile = async (id: number) => (await api.post<Verification>(`/evidence-files/${id}/verify`)).data;
 export const recordCustodyTransfer = (id: number, recipient: string, reference: string) =>

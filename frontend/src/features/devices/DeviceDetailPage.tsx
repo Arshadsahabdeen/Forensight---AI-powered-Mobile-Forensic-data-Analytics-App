@@ -15,6 +15,7 @@ import { ConfirmDialog } from '../../components/ui/Dialog';
 import { formatDate, formatUtc, humanize } from '../../lib/format';
 import { EvidenceBrowser } from '../evidence/EvidenceBrowser';
 import { TimelinePanel } from '../timeline/TimelinePanel';
+import { WorkflowLinks } from '../investigation/common';
 
 export default function DeviceDetailPage() {
   const { id } = useParams();
@@ -52,6 +53,9 @@ export default function DeviceDetailPage() {
         <Stat label="Case reports" value={reportCount} />
       </div>
 
+      {d.caseId && <div className="mb-4"><WorkflowLinks caseId={d.caseId} deviceId={String(d.id)} links={[
+        { to: "/geospatial", label: "Geospatial Investigation" }, { to: "/communications", label: "Communication Intelligence" }
+      ]} /></div>}
       <Tabs label="Device sections" active={tab} onChange={setTab} tabs={[
         { id: 'details', label: 'Details' },
         { id: 'evidence', label: 'Evidence', count: evidenceCount },

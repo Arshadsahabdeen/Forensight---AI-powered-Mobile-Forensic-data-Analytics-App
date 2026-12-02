@@ -1,8 +1,9 @@
 import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FileUp, History, RotateCcw, ShieldCheck, UploadCloud } from 'lucide-react';
 import { downloadFile } from '../../services/api';
-import { getCustody, getEvidenceFiles, recordCustodyTransfer, retryJob, uploadEvidenceFile, verifyEvidenceFile } from '../../services/forensics';
+import { getCustody, getEvidenceFiles, recordCustodyTransfer, reprocessEvidenceFile, retryJob, uploadEvidenceFile, verifyEvidenceFile } from '../../services/forensics';
 import { friendlyError } from '../../services/errors';
 import { useToast } from '../../components/ui/Toast';
 import { Card, CardBody, CardHeader, KeyValueList } from '../../components/ui/Card';
@@ -49,6 +50,9 @@ export function EvidenceFilesPanel({ caseId, canEdit, devices }: { caseId: numbe
     void queryClient.invalidateQueries({ queryKey: ['case', caseId] });
     void queryClient.invalidateQueries({ queryKey: ['evidence-search'] });
     void queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    void queryClient.invalidateQueries({ queryKey: ['geospatial', caseId] });
+    void queryClient.invalidateQueries({ queryKey: ['communications', caseId] });
+    void queryClient.invalidateQueries({ queryKey: ['jobs'] });
   };
 
   const upload = useMutation({
@@ -103,6 +107,12 @@ export function EvidenceFilesPanel({ caseId, canEdit, devices }: { caseId: numbe
       else toast.success('Processing restarted from the stored original file.');
       refreshCase();
     },
+    onError: (error) => toast.error(friendlyError(error))
+  });
+
+  const reprocess = useMutation({
+    mutationFn: reprocessEvidenceFile,
+    onSuccess: ({ job }) => { toast.success('Evidence reprocessing queued as job #' + job.id + '.'); refreshCase(); },
     onError: (error) => toast.error(friendlyError(error))
   });
 
@@ -207,6 +217,11 @@ export function EvidenceFilesPanel({ caseId, canEdit, devices }: { caseId: numbe
                       onClick={() => downloadFile(`/evidence-files/${item.id}/download`, item.originalFileName).catch((error) => toast.error(friendlyError(error)))}>
                       Download original
                     </Button>
+                    {canEdit && item.processingStatus === 'PROCESSED' && (
+                      <Button size="sm" variant="secondary" icon={<RotateCcw className="h-4 w-4" />} disabled={reprocess.isPending}
+                        loading={reprocess.isPending && reprocess.variables === item.id} onClick={() => reprocess.mutate(item.id)}>Reprocess evidence</Button>
+                    )}
+                    {job && <Link className="link self-center text-xs" to={'/processing?caseId=' + caseId + '&jobId=' + job.id}>View processing job</Link>}
                     {canEdit && job?.canRetry && (
                       <Button size="sm" variant="ghost" icon={<RotateCcw className="h-4 w-4" />} loading={retry.isPending && retry.variables === job.id}
                         onClick={() => retry.mutate(job.id)}>Retry processing</Button>

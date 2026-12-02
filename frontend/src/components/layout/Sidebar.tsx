@@ -8,6 +8,8 @@ import {
   HardDrive,
   History,
   LayoutDashboard,
+  MapPin,
+  MessagesSquare,
   Settings,
   ShieldCheck,
   Users,
@@ -31,6 +33,8 @@ const sections: { title: string; items: { label: string; path: string; icon: typ
       { label: 'Evidence search', path: '/evidence', icon: Database, roles: ALL },
       { label: 'Timeline', path: '/timeline', icon: History, roles: ALL },
       { label: 'Relationships', path: '/relationships', icon: GitBranch, roles: ALL },
+      { label: 'Geospatial Investigation', path: '/geospatial', icon: MapPin, roles: ALL },
+      { label: 'Communication Intelligence', path: '/communications', icon: MessagesSquare, roles: ALL },
       { label: 'Assistant', path: '/assistant', icon: Bot, roles: ALL }
     ]
   },

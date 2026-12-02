@@ -56,7 +56,7 @@ export function formatBytes(bytes: number): string {
 /** Converts an <input type="datetime-local"> value (interpreted as UTC) to an ISO instant. */
 export function utcInputToIso(value: string): string | undefined {
   if (!value) return undefined;
-  const date = new Date(`${value}:00Z`);
+  const date = new Date(`${value}Z`);
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 

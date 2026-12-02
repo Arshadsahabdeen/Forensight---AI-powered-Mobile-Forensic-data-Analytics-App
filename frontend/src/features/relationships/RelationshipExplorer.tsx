@@ -28,7 +28,7 @@ const COLORS: Record<EntityType, string> = {
   EVENT: '#a3a3a3'
 };
 
-type Selection = { kind: 'node' | 'edge'; id: string } | null;
+export type Selection = { kind: 'node' | 'edge'; id: string } | null;
 
 export function RelationshipExplorer({ caseId, devices, allowComparison = false, initialSearch = '' }: { caseId: number; devices: Pick<CaseDetail['devices'][number], 'id' | 'deviceName'>[]; allowComparison?: boolean; initialSearch?: string }) {
   const [deviceId, setDeviceId] = useState('');
@@ -295,7 +295,7 @@ function EvidenceChips({ ids, truncated, total, onOpen }: { ids: number[]; trunc
   );
 }
 
-function GraphCanvas({ nodes, edges, positions, matches, highlighted, selection, onSelect, onFocus }: {
+export function GraphCanvas({ nodes, edges, positions, matches, highlighted, selection, onSelect, onFocus, evidenceCountLabel = 'records' }: {
   nodes: GraphEntity[];
   edges: GraphRelationship[];
   positions: Map<string, { x: number; y: number }>;
@@ -304,6 +304,7 @@ function GraphCanvas({ nodes, edges, positions, matches, highlighted, selection,
   selection: Selection;
   onSelect: (selection: Selection) => void;
   onFocus: (id: string) => void;
+  evidenceCountLabel?: string;
 }) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [transform, setTransform] = useState({ x: 0, y: 0, k: 1 });
@@ -382,7 +383,7 @@ function GraphCanvas({ nodes, edges, positions, matches, highlighted, selection,
               <g key={node.id} data-node transform={`translate(${p.x} ${p.y})`} opacity={opacity} className="cursor-pointer"
                 onClick={(event) => { event.stopPropagation(); onSelect({ kind: 'node', id: node.id }); }}
                 onDoubleClick={(event) => { event.stopPropagation(); onFocus(node.id); }}>
-                <title>{`${humanize(node.type)}: ${node.label} (${node.evidenceCount} records)`}</title>
+                <title>{`${humanize(node.type)}: ${node.label} (${node.evidenceCount} ${evidenceCountLabel})`}</title>
                 {(selected || matched) && <circle r={radius + 5 / transform.k} fill="none" stroke={matched && !selected ? '#f59e0b' : '#171717'} strokeWidth={2 / transform.k} />}
                 {node.type === 'DEVICE' ? (
                   <rect x={-radius} y={-radius} width={radius * 2} height={radius * 2} rx={2} fill={COLORS[node.type]} />

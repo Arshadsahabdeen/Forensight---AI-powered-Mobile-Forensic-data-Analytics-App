@@ -21,6 +21,7 @@ import { RelationshipExplorer } from '../relationships/RelationshipExplorer';
 import { AssistantPanel } from '../assistant/AssistantPanel';
 import { WorkspacePanel } from '../workspace/WorkspacePanel';
 import { CaseReportsPanel } from '../reports/CaseReportsPanel';
+import { WorkflowLinks } from '../investigation/common';
 import type { CaseDetail } from '../../types/api';
 
 const TAB_IDS = ['overview', 'evidence', 'files', 'timeline', 'relationships', 'assistant', 'workspace', 'reports', 'activity'] as const;
@@ -82,6 +83,9 @@ export default function CaseDetailPage() {
       />
       {!data.canEdit && canWrite && <div className="mb-4"><Alert tone="info">You have read-only access to this case.</Alert></div>}
 
+      <div className="mb-4"><WorkflowLinks caseId={caseId} links={[
+        { to: "/geospatial", label: "Geospatial Investigation" }, { to: "/communications", label: "Communication Intelligence" }
+      ]} /></div>
       <Tabs label="Case sections" active={tab} onChange={setTab} tabs={[
         { id: 'overview', label: 'Overview' },
         { id: 'evidence', label: 'Evidence', count: data.evidenceSummary.totalRecords },

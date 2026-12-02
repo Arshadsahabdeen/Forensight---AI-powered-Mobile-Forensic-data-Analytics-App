@@ -16,7 +16,9 @@ const listSearch: Record<string, [string, string]> = {
 const analysisSearch: Record<string, string> = {
   timeline: 'Search timeline by entity',
   relationships: 'Find an entity',
-  assistant: 'Search case evidence'
+  assistant: 'Search case evidence',
+  geospatial: 'Search location evidence',
+  communications: 'Search communications'
 };
 
 export function WorkspaceSearch() {

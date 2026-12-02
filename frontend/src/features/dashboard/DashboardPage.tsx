@@ -114,6 +114,10 @@ export default function DashboardPage() {
       {data && (
         <div className="space-y-5">
           <DashboardSummary data={data} />
+          {(data.evidence.locationRecords != null || data.evidence.communicationRecords != null) && <nav aria-label="Investigation analytics" className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            {data.evidence.locationRecords != null && <Link className="link" to="/geospatial">{data.evidence.locationRecords.toLocaleString()} location records</Link>}
+            {data.evidence.communicationRecords != null && <Link className="link" to="/communications">{data.evidence.communicationRecords.toLocaleString()} communication records</Link>}
+          </nav>}
           <Attention data={data} />
           <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <section aria-labelledby="ongoing-cases-heading">

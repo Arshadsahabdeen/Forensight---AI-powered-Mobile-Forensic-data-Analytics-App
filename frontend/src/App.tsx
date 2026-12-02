@@ -16,6 +16,8 @@ const DeviceDetailPage = lazy(() => import('./features/devices/DeviceDetailPage'
 const EvidenceSearchPage = lazy(() => import('./features/evidence/EvidenceSearchPage'));
 const TimelinePage = lazy(() => import('./features/timeline/TimelinePage'));
 const RelationshipsPage = lazy(() => import('./features/relationships/RelationshipsPage'));
+const GeospatialPage = lazy(() => import('./features/geospatial/GeospatialPage'));
+const CommunicationsPage = lazy(() => import('./features/communications/CommunicationsPage'));
 const AssistantPage = lazy(() => import('./features/assistant/AssistantPage'));
 const ReportsPage = lazy(() => import('./features/reports/ReportsPage'));
 const ReportViewPage = lazy(() => import('./features/reports/ReportViewPage'));
@@ -41,6 +43,8 @@ export default function App() {
             <Route path="/evidence" element={<EvidenceSearchPage />} />
             <Route path="/timeline" element={<TimelinePage />} />
             <Route path="/relationships" element={<RelationshipsPage />} />
+            <Route path="/geospatial" element={<GeospatialPage />} />
+            <Route path="/communications" element={<CommunicationsPage />} />
             <Route path="/assistant" element={<AssistantPage />} />
             <Route path="/reports" element={<ReportsPage />} />
             <Route path="/reports/:id" element={<ReportViewPage />} />

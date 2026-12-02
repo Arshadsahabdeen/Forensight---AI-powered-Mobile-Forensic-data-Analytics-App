@@ -552,7 +552,31 @@ export interface EvidenceRef {
   sourceRecordRef: string | null;
 }
 
+export interface ReportAnalysisLine {
+  title: string;
+  detail: string;
+  evidenceIds: number[];
+}
+
 export interface ReportSnapshot {
+  investigationAnalysis?: {
+    locationRecords: number;
+    observedDistanceMeters: number;
+    locationClusters: number;
+    potentialCoOccurrences: number;
+    geospatialTruncated: boolean;
+    communicationRecords: number;
+    incomingRecords: number;
+    outgoingRecords: number;
+    missedCalls: number;
+    callDurationSeconds: number;
+    communicationBaselineAvailable: boolean;
+    communicationLimited: boolean;
+    locations: ReportAnalysisLine[];
+    communicationPatterns: ReportAnalysisLine[];
+    reviewedAnomalies: ReportAnalysisLine[];
+    reviewedAnomalyCount: number;
+  };
   schemaVersion: string;
   reportNumber: string;
   title: string;
@@ -659,7 +683,7 @@ export interface DashboardData {
   scope: 'ALL_CASES' | 'ASSIGNED_CASES';
   generatedAt: string;
   cases: { total: number; active: number; openHighPriority: number; byStatus: Metric[]; byPriority: Metric[] };
-  evidence: { devices: number; records: number; files: number; filesByIntegrity: Record<IntegrityStatus, number>; recordsByType: Metric[] };
+  evidence: { devices: number; records: number; files: number; locationRecords?: number; communicationRecords?: number; filesByIntegrity: Record<IntegrityStatus, number>; recordsByType: Metric[] };
   processing: { queued: number; running: number; failed: number; recentJobs: ProcessingJob[] };
   review: { findingsNeedingReview: number; reportsTotal: number; reportsAwaitingReview: number };
   recentCases: { id: number; caseNumber: string; title: string; status: CaseStatus; priority: CasePriority; leadInvestigator: string; updatedAt: string }[];
