@@ -367,9 +367,16 @@ export interface TimelineResponse {
   lastEventTime: string | null;
   timestampStatusCounts: Partial<Record<TimestampStatus, number>>;
   flaggedEvents: number;
+  highlights: TimelineHighlight[];
   events: TimelineEvent[];
   undated: TimelineEvent[];
   timezoneNote: string;
+}
+
+export interface TimelineHighlight {
+  event: TimelineEvent;
+  reason: 'FIRST_RECORD' | 'LAST_RECORD' | 'CORROBORATED' | 'TIMESTAMP_WARNING' | 'MEDIA'
+    | 'LOCATION' | 'COMMUNICATION' | 'RECORDED_EVENT';
 }
 
 // ---------- correlation

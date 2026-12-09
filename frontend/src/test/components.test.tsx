@@ -3,6 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Role } from '../types/auth';
+import type { TimelineEvent } from '../types/api';
+import { TimelineHighlights } from '../features/timeline/TimelineHighlights';
 
 const authState = {
   user: null as null | { id: number; username: string; fullName: string; email: string; roles: Role[]; updatedAt: string },
@@ -30,6 +32,27 @@ beforeEach(() => {
   authState.user = null;
   authState.isAuthenticated = false;
   authState.login.mockReset();
+});
+
+it('shows highlight dates in the selected timezone and opens the source evidence', async () => {
+  const user = userEvent.setup();
+  const openEvidence = vi.fn();
+  const event: TimelineEvent = {
+    evidenceId: 47, artifactType: 'PHOTO', category: 'MEDIA', title: 'Annex exhibit',
+    summary: null, source: null, target: null, phoneNumber: null, contactName: null,
+    location: null, latitude: null, longitude: null, eventTime: '2026-11-22T20:30:00Z',
+    originalTimestamp: null, originalTimezone: null, timestampStatus: 'EXACT', deviceId: 1,
+    deviceName: 'Seized handset', caseId: 1, sourceFileId: null, sourceRecordRef: null, flags: []
+  };
+  render(<TimelineHighlights highlights={[{ reason: 'MEDIA', event }]} onOpen={openEvidence} />);
+
+  expect(screen.getByText('23 Nov 2026')).toBeInTheDocument();
+  expect(screen.getByText('02:00:00 IST')).toBeInTheDocument();
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Time zone' }), 'UTC');
+  expect(screen.getByText('22 Nov 2026')).toBeInTheDocument();
+  expect(screen.getByText('20:30:00 UTC')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: /annex exhibit/i }));
+  expect(openEvidence).toHaveBeenCalledWith(47);
 });
 
 function renderRoutes(path: string) {

@@ -12,6 +12,7 @@ import { EmptyState, ErrorState, SkeletonRows } from '../../components/ui/Feedba
 import { Pagination } from '../../components/ui/Table';
 import { describeParticipants, formatUtc, humanize, TIMESTAMP_LABELS, utcInputToIso } from '../../lib/format';
 import { EvidenceDrawer } from '../evidence/EvidenceDrawer';
+import { TimelineHighlights } from './TimelineHighlights';
 import { formatDayHeading, groupByUtcDay, utcTimeOfDay } from './timelineUtils';
 import type { CaseDetail, TimelineEvent } from '../../types/api';
 
@@ -82,7 +83,7 @@ export function TimelinePanel({ caseId, devices, initialDeviceId, initialSearch 
           <Field label="To (UTC)">
             {(props) => <Input {...props} type="datetime-local" value={to} onChange={(event) => { setTo(event.target.value); reset(); }} />}
           </Field>
-          <Field label="Order">
+          <Field label="Event list order">
             {(props) => (
               <Select {...props} value={order} onChange={(event) => { setOrder(event.target.value as 'asc' | 'desc'); reset(); }}>
                 <option value="asc">Oldest first</option>
@@ -96,6 +97,10 @@ export function TimelinePanel({ caseId, devices, initialDeviceId, initialSearch 
             onChange={(event) => { setFlaggedOnly(event.target.checked); reset(); }} />
         </div>
       </Card>
+
+      {!invalidRange && !timeline.isPlaceholderData && !timeline.isError && data?.highlights && (
+        <TimelineHighlights highlights={data.highlights} onOpen={setSelected} />
+      )}
 
       {data && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">

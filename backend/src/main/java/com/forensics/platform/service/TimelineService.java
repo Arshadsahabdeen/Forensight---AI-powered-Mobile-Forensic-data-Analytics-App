@@ -2,6 +2,7 @@ package com.forensics.platform.service;
 
 import com.forensics.platform.dto.TimelineEventDto;
 import com.forensics.platform.dto.TimelineEventDto.Flag;
+import com.forensics.platform.dto.TimelineEventDto.Highlight;
 import com.forensics.platform.dto.TimelineEventDto.TimelineResponse;
 import com.forensics.platform.entity.Evidence;
 import com.forensics.platform.entity.NormalizedEvidenceCategory;
@@ -29,6 +30,7 @@ public class TimelineService {
     static final Instant IMPLAUSIBLE_BEFORE = Instant.parse("2000-01-01T00:00:00Z");
     private static final Duration CORROBORATION_WINDOW = Duration.ofMinutes(2);
     private static final int MAX_UNDATED = 500;
+    private static final int MAX_PER_HIGHLIGHT_REASON = 2;
 
     private final EvidenceRepository evidenceRepository;
     private final CaseAccessService caseAccessService;
@@ -83,6 +85,7 @@ public class TimelineService {
                 .filter(e -> !query.flaggedOnly() || !flags.getOrDefault(e.getId(), List.of()).isEmpty())
                 .sorted(Comparator.comparing(Evidence::getEventTime).thenComparing(Evidence::getId))
                 .collect(Collectors.toCollection(ArrayList::new));
+        List<Highlight> highlights = highlights(dated, flags);
         if ("desc".equalsIgnoreCase(query.order())) {
             Collections.reverse(dated);
         }
@@ -107,11 +110,47 @@ public class TimelineService {
         return new TimelineResponse(
                 query.caseId(), query.deviceId(), query.page(), query.size(), dated.size(),
                 (int) Math.ceil(dated.size() / (double) query.size()), undated.size(), first, last, statusCounts, flagged,
-                page,
+                highlights, page,
                 undated.stream().limit(MAX_UNDATED).map(e -> toDto(e, flags)).toList(),
                 "Event times are normalized to UTC. Original timestamp text and declared timezone are preserved per event. "
                         + "ASSUMED_UTC means the source gave no timezone; the true local offset is unknown."
         );
+    }
+
+    private static List<Highlight> highlights(List<Evidence> chronological, Map<Long, List<Flag>> flags) {
+        if (chronological.isEmpty()) return List.of();
+
+        Evidence first = chronological.getFirst();
+        Evidence last = chronological.getLast();
+        Map<Long, String> reasons = new HashMap<>();
+        reasons.put(first.getId(), "FIRST_RECORD");
+        reasons.putIfAbsent(last.getId(), "LAST_RECORD");
+        Map<String, Integer> selectedByReason = new HashMap<>();
+        Set<Long> linkedCommunications = new HashSet<>();
+
+        for (Evidence event : chronological.reversed()) {
+            long id = event.getId();
+            if (reasons.containsKey(id) || linkedCommunications.contains(id)) continue;
+
+            List<Flag> eventFlags = flags.getOrDefault(id, List.of());
+            Optional<Flag> corroboration = eventFlags.stream().filter(flag -> "CORROBORATED".equals(flag.code())).findFirst();
+            String reason = corroboration.isPresent() ? "CORROBORATED"
+                    : eventFlags.stream().anyMatch(flag -> "WARNING".equals(flag.severity())) ? "TIMESTAMP_WARNING"
+                    : switch (EvidenceCategories.resolve(event.getArtifactType())) {
+                        case MEDIA -> "MEDIA";
+                        case LOCATION -> "LOCATION";
+                        case COMMUNICATION -> "COMMUNICATION";
+                        default -> "RECORDED_EVENT";
+                    };
+            if (selectedByReason.getOrDefault(reason, 0) >= MAX_PER_HIGHLIGHT_REASON) continue;
+            reasons.put(id, reason);
+            selectedByReason.merge(reason, 1, Integer::sum);
+            corroboration.ifPresent(flag -> linkedCommunications.addAll(flag.relatedEvidenceIds()));
+        }
+
+        return chronological.stream().filter(event -> reasons.containsKey(event.getId()))
+                .map(event -> new Highlight(toDto(event, flags), reasons.get(event.getId())))
+                .toList();
     }
 
     static Map<Long, List<Flag>> computeFlags(List<Evidence> all, Instant now) {

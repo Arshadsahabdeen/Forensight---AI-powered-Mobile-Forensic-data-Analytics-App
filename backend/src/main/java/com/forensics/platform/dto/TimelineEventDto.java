@@ -42,6 +42,8 @@ public record TimelineEventDto(
      */
     public record Flag(String code, String severity, String message, List<Long> relatedEvidenceIds) {}
 
+    public record Highlight(TimelineEventDto event, String reason) {}
+
     public record TimelineResponse(
             Long caseId,
             Long deviceId,
@@ -54,6 +56,7 @@ public record TimelineEventDto(
             Instant lastEventTime,
             Map<TimestampStatus, Long> timestampStatusCounts,
             long flaggedEvents,
+            List<Highlight> highlights,
             List<TimelineEventDto> events,
             List<TimelineEventDto> undated,
             String timezoneNote

@@ -99,4 +99,32 @@ class TimelineServiceTest {
 
         assertThat(result.events()).extracting(TimelineEventDto::evidenceId).containsExactly(match.getId());
     }
+
+    @Test
+    void highlightsUseTheWholeFilteredScopeAndStayInChronologicalOrder() {
+        var c = TestEvidence.investigationCase(1);
+        var a = TestEvidence.device(1, c, "Phone A");
+        var b = TestEvidence.device(2, c, "Phone B");
+        var early = TestEvidence.contact(a, "Early", "4444444444");
+        early.setEventTime(Instant.parse("2026-07-14T02:00:00Z"));
+        var smsA = TestEvidence.sms(a, "1111111111", "2222222222", "Recorded conversation", "2026-07-14T10:00:00Z");
+        var smsB = TestEvidence.sms(b, "1111111111", "2222222222", "Recorded conversation", "2026-07-14T10:01:00Z");
+        var photo = TestEvidence.base(a, "PHOTO", "2026-07-14T10:02:00Z");
+        var location = TestEvidence.location(b, "Peelamedu", "2026-07-14T10:03:00Z");
+        var late = TestEvidence.call(a, "1111111111", "2222222222", "Later call", "2026-07-14T12:00:00Z");
+        var records = List.of(late, location, early, photo, smsA, smsB);
+        var q = new TimelineService.TimelineQuery(1L, null, null, Set.of(), null, null, null, false, "desc", 0, 1);
+
+        var result = TimelineService.build(records, q, null, NOW);
+        assertThat(result.events()).extracting(TimelineEventDto::evidenceId).containsExactly(late.getId());
+        assertThat(result.highlights()).extracting(highlight -> highlight.event().evidenceId())
+                .containsExactly(early.getId(), smsB.getId(), photo.getId(), location.getId(), late.getId());
+        assertThat(result.highlights()).extracting(TimelineEventDto.Highlight::reason)
+                .containsExactly("FIRST_RECORD", "CORROBORATED", "MEDIA", "LOCATION", "LAST_RECORD");
+
+        var scoped = new TimelineService.TimelineQuery(1L, 2L, null, Set.of(), null,
+                Instant.parse("2026-07-14T10:02:00Z"), null, false, "asc", 0, 1);
+        assertThat(TimelineService.build(records, scoped, null, NOW).highlights())
+                .extracting(highlight -> highlight.event().evidenceId()).containsExactly(location.getId());
+    }
 }
