@@ -5,13 +5,19 @@ import com.forensics.platform.dto.EvidenceDtos.EvidenceDetailResponse;
 import com.forensics.platform.dto.EvidenceDtos.EvidencePageResponse;
 import com.forensics.platform.dto.EvidenceDtos.FilterOptions;
 import com.forensics.platform.dto.EvidenceDtos.RelatedEvidenceResponse;
+import com.forensics.platform.service.EvidenceFileService;
 import com.forensics.platform.service.EvidenceService;
 import com.forensics.platform.service.EvidenceService.EvidenceQuery;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
@@ -22,9 +28,11 @@ import java.util.List;
 @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
 public class EvidenceController {
     private final EvidenceService service;
+    private final EvidenceFileService files;
 
-    public EvidenceController(EvidenceService service) {
+    public EvidenceController(EvidenceService service, EvidenceFileService files) {
         this.service = service;
+        this.files = files;
     }
 
     @GetMapping
@@ -88,6 +96,17 @@ public class EvidenceController {
     @GetMapping("/{id}")
     public EvidenceDetailResponse detail(@PathVariable Long id, Authentication authentication) {
         return service.getEvidence(id, authentication);
+    }
+
+    @GetMapping("/{id}/photo")
+    public ResponseEntity<byte[]> photo(@PathVariable Long id, Authentication authentication) {
+        var record = service.getEvidence(id, authentication).evidence();
+        if (!"PHOTO".equals(record.artifactType()) || record.sourceFileId() == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No image is attached to this record");
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG)
+                .header("X-Content-Type-Options", "nosniff")
+                .body(files.readArchivedPhoto(record.sourceFileId(), record.title(), authentication));
     }
 
     @GetMapping("/{id}/related")

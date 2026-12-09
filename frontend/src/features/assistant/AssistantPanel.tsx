@@ -185,7 +185,7 @@ function AssistantResult({ result, canCreateFindings, onOpenEvidence, onCreateFi
       {result.statements.length > 0 && (
         <Card>
           <CardHeader title="Statements" description="Each statement lists the records it is based on." />
-          <ul className="divide-y divide-slate-100">
+          <ul className="record-scroll divide-y divide-slate-100" tabIndex={0} aria-label="Cited evidence">
             {result.statements.map((statement, index) => (
               <li key={index} className="px-5 py-3">
                 <div className="flex flex-wrap items-start gap-2">
@@ -207,7 +207,7 @@ function AssistantResult({ result, canCreateFindings, onOpenEvidence, onCreateFi
       {result.citations.length > 0 && (
         <Card>
           <CardHeader title="Cited records" description="Snippets come from the stored records." />
-          <ul className="divide-y divide-slate-100">
+          <ul className="record-scroll divide-y divide-slate-100" tabIndex={0} aria-label="Supporting records">
             {result.citations.map((citation) => (
               <li key={citation.evidenceId}>
                 <button type="button" onClick={() => onOpenEvidence(citation.evidenceId)} className="w-full px-5 py-3 text-left hover:bg-slate-50">

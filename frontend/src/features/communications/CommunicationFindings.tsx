@@ -30,7 +30,7 @@ export function BehavioralPatterns({ caseId, filters, deviceLabel, onOpen }: Pan
         {data.baselineStart && <p className="text-xs text-slate-500">Baseline starts {formatUtc(data.baselineStart)}. Recent window runs from {formatUtc(data.recentStart)} to {formatUtc(data.end)}.</p>}
         {!data.sufficientData ? <EmptyState title="Insufficient evidence for a baseline" description="A comparison requires dated activity in both windows." /> :
           !data.findings.length ? <EmptyState title="No behavioral changes detected" /> :
-          <ul className="space-y-3">{data.findings.map((item, index) => <li key={item.type + ':' + item.deviceId + ':' + index} className="rounded-lg border border-slate-200 p-4">
+          <ul className="record-scroll space-y-3" tabIndex={0} aria-label="Behavioral patterns">{data.findings.map((item, index) => <li key={item.type + ':' + item.deviceId + ':' + index} className="rounded-lg border border-slate-200 p-4">
             <h3 className="font-semibold">{humanize(item.type)} <span className="text-sm font-normal text-slate-600">{item.deviceId == null ? 'Selected scope' : deviceLabel(item.deviceId)}</span></h3>
             <p className="my-2 text-sm">{item.description}</p>
             <KeyValueList items={[{ label: 'Observed', value: formatValue(item.observedValue) }, { label: 'Baseline', value: formatValue(item.expectedBaseline) }]} />
@@ -71,7 +71,7 @@ export function Anomalies({ caseId, filters, canEdit, deviceLabel, onOpen }: Pan
       {settings}
       {runMessage && <Alert>{runMessage}</Alert>}
       <QueryBody query={query}>{(data) => data.content.length ? <>
-        <ul className="space-y-3">{data.content.map((anomaly) => <li key={anomaly.id} className="rounded-lg border border-slate-200 p-4">
+        <ul className="record-scroll space-y-3" tabIndex={0} aria-label="Communication anomalies">{data.content.map((anomaly) => <li key={anomaly.id} className="rounded-lg border border-slate-200 p-4">
           <AnomalyDetails anomaly={anomaly} deviceLabel={deviceLabel} onOpen={onOpen} />
           <ReviewHistory anomalyId={anomaly.id} caseId={caseId} />
           {canEdit && <AnomalyReview key={[anomaly.id, anomaly.reviewedAt, anomaly.status].join(':')} anomaly={anomaly} caseId={caseId}
@@ -111,7 +111,7 @@ function ReviewHistory({ anomalyId, caseId }: { anomalyId: number; caseId: numbe
     queryFn: ({ signal }) => communications.reviews(caseId, anomalyId, signal) });
   return <details className="mt-4 text-sm" onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary className="link cursor-pointer">Review history</summary>
-    {open && <QueryBody query={history}>{(entries) => entries.length ? <ol className="mt-2 space-y-2">
+    {open && <QueryBody query={history}>{(entries) => entries.length ? <ol className="record-scroll mt-2 space-y-2" tabIndex={0} aria-label="Anomaly review history">
       {entries.map((entry, index) => <li key={index} className="border-l-2 border-slate-200 pl-3">
         <p>{humanize(entry.previousStatus)} → {humanize(entry.status)} · {entry.reviewedBy}</p>
         <p className="text-xs text-slate-600">{formatUtc(entry.reviewedAt)}</p>
@@ -175,7 +175,7 @@ export function IncidentComparison({ caseId, filters, initialIncident, deviceLab
             <p className="mt-1 break-all text-sm text-slate-600">{data.newContacts.length ? data.newContacts.join(', ') : 'No new contacts in this scope.'}</p></div>
           {data.devices.length > 0 && <div>
             <h3 className="mb-2 font-semibold">Activity by device</h3>
-            <Table minWidth={520}><thead><tr><Th>Device</Th><Th>Before</Th><Th>After</Th></tr></thead>
+            <Table label="Before and after by device" minWidth={520}><thead><tr><Th>Device</Th><Th>Before</Th><Th>After</Th></tr></thead>
               <tbody>{data.devices.map((item) => <Tr key={item.deviceId}>
                 <Td>{item.deviceName || deviceLabel(item.deviceId)}</Td><Td>{item.before}</Td><Td>{item.after}</Td>
               </Tr>)}</tbody></Table>
@@ -183,7 +183,7 @@ export function IncidentComparison({ caseId, filters, initialIncident, deviceLab
           <div><h3 className="font-semibold">Supporting records</h3>
             {data.evidenceIds.length ? <EvidenceLinks ids={data.evidenceIds} onOpen={onOpen} /> : <p className="mt-1 text-sm text-slate-600">No evidence references for this window.</p>}</div>
           <div><h3 className="font-semibold">Saved anomalies in the comparison windows</h3>
-            {data.anomalies.length ? <ul className="mt-2 space-y-3">{data.anomalies.map((anomaly) => <li key={anomaly.id}
+            {data.anomalies.length ? <ul className="record-scroll mt-2 space-y-3" tabIndex={0} aria-label="Incident anomalies">{data.anomalies.map((anomaly) => <li key={anomaly.id}
               className="rounded-lg border border-slate-200 p-4"><AnomalyDetails anomaly={anomaly} deviceLabel={deviceLabel} onOpen={onOpen} /></li>)}</ul> :
               <p className="mt-1 text-sm text-slate-600">No saved anomalies in this window.</p>}
           </div>
@@ -200,6 +200,6 @@ function ComparisonTable({ before, after }: { before: Stats; after: Stats }) {
     ['Missed calls', before.missed, after.missed],
     ['Recorded call duration', formatDuration(before.totalCallDurationSeconds), formatDuration(after.totalCallDurationSeconds)]
   ];
-  return <Table minWidth={450}><thead><tr><Th>Measure</Th><Th>Before</Th><Th>After</Th></tr></thead>
+  return <Table label="Incident measures" minWidth={450}><thead><tr><Th>Measure</Th><Th>Before</Th><Th>After</Th></tr></thead>
     <tbody>{rows.map(([label, first, second]) => <Tr key={label}><Td>{label}</Td><Td>{first}</Td><Td>{second}</Td></Tr>)}</tbody></Table>;
 }

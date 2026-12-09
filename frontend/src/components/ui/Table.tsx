@@ -1,9 +1,9 @@
 import type { ReactNode, ThHTMLAttributes } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
 
-export function Table({ children, minWidth = 720 }: { children: ReactNode; minWidth?: number }) {
+export function Table({ children, minWidth = 720, label = 'Table rows' }: { children: ReactNode; minWidth?: number; label?: string }) {
   return (
-    <div className="relative max-w-full overflow-x-auto">
+    <div className="record-scroll record-table relative max-w-full" role="region" aria-label={label} tabIndex={0}>
       <table className="w-full text-sm" style={{ minWidth }}>
         {children}
       </table>

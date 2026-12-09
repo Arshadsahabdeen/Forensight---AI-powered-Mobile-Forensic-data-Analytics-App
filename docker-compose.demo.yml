@@ -1,21 +1,25 @@
-# Dedicated meeting demo. This project uses its own database and evidence volumes.
+# Dedicated fictional investigations. Use the forensight-investigations Compose project.
 services:
   postgres:
-    container_name: forensight-demo-db
+    container_name: forensight-investigations-db
     ports: !reset []
   ai-service:
-    container_name: forensight-demo-ai
+    container_name: forensight-investigations-ai
     environment:
       AI_ALLOW_EXTERNAL_PROCESSING: "false"
     ports: !reset []
   backend:
-    container_name: forensight-demo-api
+    container_name: forensight-investigations-api
     environment:
-      FRONTEND_URL: http://localhost:3000,http://127.0.0.1:3000,http://127.0.0.1:13100,http://localhost:13100
+      FRONTEND_URL: http://localhost:${FORENSIGHT_INVESTIGATIONS_PORT:-3000},http://127.0.0.1:${FORENSIGHT_INVESTIGATIONS_PORT:-3000},http://127.0.0.1:${FORENSIGHT_INVESTIGATIONS_ALIAS:-13100}
       JWT_SECRET: ${FORENSIGHT_DEMO_JWT_SECRET:?Set a dedicated JWT signing key for the demo in .env}
       SEED_DEVELOPMENT_USERS: "true"
       SEED_DEMO_CASES: "false"
     ports: !reset []
   frontend:
-    container_name: forensight-demo-web
-    ports: !override ["127.0.0.1:3000:80", "127.0.0.1:13100:80"]
+    container_name: forensight-investigations-web
+    build:
+      args:
+        VITE_MAP_TILE_URL: https://tile.openstreetmap.org/{z}/{x}/{y}.png
+        VITE_MAP_TILE_ATTRIBUTION: © OpenStreetMap contributors
+    ports: !override ["127.0.0.1:${FORENSIGHT_INVESTIGATIONS_PORT:-3000}:80", "127.0.0.1:${FORENSIGHT_INVESTIGATIONS_ALIAS:-13100}:80"]

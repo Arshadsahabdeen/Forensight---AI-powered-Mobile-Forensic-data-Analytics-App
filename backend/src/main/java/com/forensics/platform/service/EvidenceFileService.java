@@ -28,14 +28,18 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.zip.ZipFile;
 
 @Service
 public class EvidenceFileService {
 
     private static final String ENTITY = "EVIDENCE_FILE";
+    private static final int MAX_PREVIEW_BYTES = 2 * 1024 * 1024;
+    private static final byte[] PNG_SIGNATURE = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
 
     private final EvidenceSourceFileRepository fileRepository;
     private final ProcessingJobRepository jobRepository;
@@ -241,6 +245,35 @@ public class EvidenceFileService {
     }
 
     public record Download(Path path, String fileName, String contentType, long size) {}
+
+    @Transactional(readOnly = true)
+    public byte[] readArchivedPhoto(Long fileId, String name, Authentication authentication) {
+        var file = requireViewable(fileId, authentication);
+        if (file.getSourceFormat() == EvidenceSourceFile.SourceFormat.XML || name == null
+                || !name.matches("(?i)[a-z0-9][a-z0-9._-]{0,120}\\.png")
+                || !storageService.exists(file.getStorageKey())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No supported image is attached to this record");
+        }
+        try (var archive = new ZipFile(storageService.resolve(file.getStorageKey()).toFile())) {
+            var entry = archive.getEntry("media/" + name);
+            if (entry == null || entry.isDirectory() || entry.getSize() < PNG_SIGNATURE.length || entry.getSize() > MAX_PREVIEW_BYTES) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No supported image is attached to this record");
+            }
+            if (!Objects.equals(file.getSha256(), storageService.sha256(file.getStorageKey()))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Original archive did not pass integrity verification");
+            }
+            try (var stream = archive.getInputStream(entry)) {
+                byte[] bytes = stream.readNBytes(MAX_PREVIEW_BYTES + 1);
+                if (bytes.length < PNG_SIGNATURE.length || bytes.length > MAX_PREVIEW_BYTES
+                        || !Arrays.equals(bytes, 0, PNG_SIGNATURE.length, PNG_SIGNATURE, 0, PNG_SIGNATURE.length)) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "The attached image could not be previewed");
+                }
+                return bytes;
+            }
+        } catch (IOException ex) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "The original archive could not be read");
+        }
+    }
 
     @Transactional(readOnly = true)
     public Download download(Long fileId, Authentication authentication) {

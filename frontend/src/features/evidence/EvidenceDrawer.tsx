@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, BookmarkCheck, ExternalLink, FilePlus2, Link2 } from 'lucide-react';
-import { addBookmark, getEvidenceDetail, getRelatedEvidence, removeBookmark } from '../../services/forensics';
-import { friendlyError } from '../../services/errors';
+import { addBookmark, getEvidenceDetail, getEvidencePhoto, getRelatedEvidence, removeBookmark } from '../../services/forensics';
+import { friendlyError, statusOf } from '../../services/errors';
 import { usePermissions } from '../../contexts/AuthContext';
 import { useToast } from '../../components/ui/Toast';
 import { Drawer } from '../../components/ui/Dialog';
@@ -14,6 +14,41 @@ import { Alert, ErrorState, Skeleton } from '../../components/ui/Feedback';
 import { HashValue } from '../../components/ui/PageHeader';
 import { BASIS_LABELS, formatUtc, humanize, TIMESTAMP_LABELS, describeParticipants } from '../../lib/format';
 import { FindingDialog } from '../workspace/FindingDialog';
+
+function ArchivedPhoto({ evidenceId, title }: { evidenceId: number; title: string }) {
+  const [requested, setRequested] = useState(false);
+  const [url, setUrl] = useState<string>();
+  const image = useQuery({
+    queryKey: ['evidence-photo', evidenceId],
+    queryFn: ({ signal }) => getEvidencePhoto(evidenceId, signal),
+    enabled: requested,
+    gcTime: 0,
+    retry: false
+  });
+
+  useEffect(() => {
+    if (!image.data) return;
+    const source = URL.createObjectURL(image.data);
+    setUrl(source);
+    return () => URL.revokeObjectURL(source);
+  }, [image.data]);
+
+  if (url) return <figure className="mb-3 overflow-hidden rounded-lg border border-slate-200">
+    <img src={url} alt={title} className="max-h-96 w-full bg-slate-50 object-contain" />
+  </figure>;
+  if (image.isError && statusOf(image.error) === 404) {
+    return <p className="mb-3 text-sm text-slate-600">The original archive has no supported preview for this record.</p>;
+  }
+  return <div className="mb-3 space-y-2">
+    {image.isError && <p role="status" className="text-sm text-red-800">
+      {statusOf(image.error) === 409 ? 'The original archive failed integrity verification.' : 'The archived image could not be loaded.'}
+    </p>}
+    <Button variant="secondary" size="sm" loading={image.isFetching}
+      onClick={() => requested ? void image.refetch() : setRequested(true)}>
+      {image.isError ? 'Retry image preview' : 'Preview archived image'}
+    </Button>
+  </div>;
+}
 
 /** Full evidence record with provenance, normalized view and explainable related records. */
 export function EvidenceDrawer({ evidenceId, onClose, onSelect }: { evidenceId: number | null; onClose: () => void; onSelect?: (id: number) => void }) {
@@ -76,6 +111,8 @@ export function EvidenceDrawer({ evidenceId, onClose, onSelect }: { evidenceId: 
                 {evidence.content && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{evidence.content}</p>}
               </div>
             )}
+            {evidence.artifactType === 'PHOTO' && evidence.sourceFileId != null && evidence.title?.toLowerCase().endsWith('.png') &&
+              <ArchivedPhoto key={evidence.id} evidenceId={evidence.id} title={evidence.title} />}
             <KeyValueList items={[
               { label: 'Type / category', value: <span className="flex flex-wrap gap-1"><Badge>{evidence.artifactType ?? 'Unknown'}</Badge><Badge tone="info">{humanize(evidence.category)}</Badge></span> },
               { label: 'Participants', value: describeParticipants(evidence) || '—' },
@@ -149,7 +186,7 @@ export function EvidenceDrawer({ evidenceId, onClose, onSelect }: { evidenceId: 
             {related.isError && <Alert tone="danger">{friendlyError(related.error)}</Alert>}
             {related.data && related.data.length === 0 && <p className="text-sm text-slate-500">No other records in this case share an identifier, name, location or content with this record.</p>}
             {related.data && related.data.length > 0 && (
-              <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
+              <ul className="record-scroll divide-y divide-slate-100 rounded-md border border-slate-200" tabIndex={0} aria-label="Related evidence">
                 {related.data.map((item) => (
                   <li key={item.id} className="p-3">
                     <div className="flex flex-wrap items-center gap-2">

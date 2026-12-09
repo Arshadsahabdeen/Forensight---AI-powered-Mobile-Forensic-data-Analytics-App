@@ -37,6 +37,27 @@ body {
   color: var(--workspace-ink);
 }
 
+.record-scroll {
+  max-block-size: min(26rem, 62dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 2.75rem 0.5rem;
+}
+
+.record-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.case-device-scroll {
+  max-block-size: min(12rem, 45dvh);
+}
+
+.record-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
 @layer components {
   .input {
     @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600
@@ -61,6 +82,15 @@ body {
 }
 
 @media print {
+  .record-scroll {
+    max-block-size: none;
+    overflow: visible;
+  }
+
+  .record-table thead th {
+    position: static;
+  }
+
   .no-print {
     display: none !important;
   }

@@ -90,7 +90,7 @@ export default function CaseListPage() {
             action={canWrite && !search && !status && !priority ? <LinkButton to="/cases/new">New case</LinkButton> : undefined} />
         ) : cases.data ? (
           <>
-            <Table minWidth={860}>
+            <Table label="Investigation cases" minWidth={860}>
               <thead>
                 <tr>
                   <SortableTh label="Case" field="caseNumber" sort={sort} direction={direction} onSort={toggleSort} />

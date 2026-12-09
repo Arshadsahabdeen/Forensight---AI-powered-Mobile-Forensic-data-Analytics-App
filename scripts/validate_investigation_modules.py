@@ -37,8 +37,8 @@ class Api:
                 raise AssertionError(f"{method} {route}: expected HTTP {status}, got {response.status} {data[:300]!r}")
             return json.loads(data) if data and "json" in response.headers.get_content_type() else data
 
-    def login(self, username):
-        password = os.environ["FORENSIGHT_QA_INVESTIGATOR_PASSWORD"]
+    def login(self, username, password=None):
+        password = password if password is not None else os.environ["FORENSIGHT_QA_INVESTIGATOR_PASSWORD"]
         self.token = self.call("/auth/login", "POST", {"username": username, "password": password})["accessToken"]
 
     def upload(self, case_id, device_id, name, data, status=202):

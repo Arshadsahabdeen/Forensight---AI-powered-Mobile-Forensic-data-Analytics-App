@@ -213,7 +213,7 @@ function GeospatialWorkspace({ caseId, devices, initialDevice, initialSearch }: 
         ]} />
         <div role="tabpanel" id={'panel-' + tab} aria-labelledby={'tab-' + tab}>
           {tab === 'records' && <QueryBody query={pointQuery}>{(data) => data.items.length ? <>
-            <Table minWidth={740}><thead><tr><Th>Recorded time</Th><Th>Device</Th><Th>Location</Th><Th>Source</Th><Th>Evidence</Th></tr></thead>
+            <Table label="Location observations" minWidth={740}><thead><tr><Th>Recorded time</Th><Th>Device</Th><Th>Location</Th><Th>Source</Th><Th>Evidence</Th></tr></thead>
               <tbody>{data.items.map((point) => <Tr key={point.id} selected={active?.id === point.id}>
                 <Td>{formatUtc(point.timestamp)}</Td><Td>{deviceName(point)}</Td>
                 <Td><button type="button" className="link text-left" onClick={() => selectPoint(point)}>{point.location || point.title || pointLocation(point)}</button></Td>
@@ -234,7 +234,7 @@ function GeospatialWorkspace({ caseId, devices, initialDevice, initialSearch }: 
               <NumberField label="Clustering radius (meters)" value={radius} min={1} max={50000} onChange={setRadius} />
               <NumberField label="Minimum observations" value={minimum} min={1} max={500} onChange={setMinimum} />
             </div>
-            <QueryBody query={clusters}>{(data) => data.items.length ? <Table minWidth={650}><thead><tr><Th>Center</Th><Th>Device</Th><Th>Observations</Th><Th>Visits</Th><Th>Observed dwell</Th><Th>Details</Th></tr></thead>
+            <QueryBody query={clusters}>{(data) => data.items.length ? <Table label="Activity zones" minWidth={650}><thead><tr><Th>Center</Th><Th>Device</Th><Th>Observations</Th><Th>Visits</Th><Th>Observed dwell</Th><Th>Details</Th></tr></thead>
               <tbody>{data.items.map((item) => <Tr key={item.id}><Td>{pointLocation(item)}</Td><Td>{item.deviceName}</Td><Td>{item.observationCount}</Td>
                 <Td>{item.visitCount}</Td><Td>{formatDuration(item.observedDwellSeconds)}</Td>
                 <Td><button type="button" className="link" onClick={() => selectCluster(item)}>Inspect zone</button></Td>
@@ -247,7 +247,7 @@ function GeospatialWorkspace({ caseId, devices, initialDevice, initialSearch }: 
               <NumberField label="Maximum time difference (minutes)" value={minutes} min={1} max={1440} onChange={(value) => { setMinutes(value); setMatchPage(0); setMatch(undefined); }} />
             </div>
             <QueryBody query={matches}>{(data) => data.items.length ? <>
-              <Table minWidth={740}><thead><tr><Th>First device and observation</Th><Th>Second device and observation</Th><Th>Distance</Th><Th>Time difference</Th><Th>Map</Th></tr></thead>
+              <Table label="Potential co-occurrences" minWidth={740}><thead><tr><Th>First device and observation</Th><Th>Second device and observation</Th><Th>Distance</Th><Th>Time difference</Th><Th>Map</Th></tr></thead>
                 <tbody>{data.items.map((item) => <Tr key={item.first.id + ':' + item.second.id}>
                   {[item.first, item.second].map((point) => <Td key={point.id}><strong>{deviceName(point)}</strong><br />{formatUtc(point.timestamp)}<br />
                     <span className="text-xs">{pointLocation(point)} {point.accuracyMeters != null && '±' + distance(point.accuracyMeters)}</span>
@@ -298,7 +298,7 @@ function ClusterDetails({ cluster, onOpen }: { cluster: Cluster; onOpen: (id: nu
     ]} />
     <EvidenceLinks ids={cluster.evidenceIds} onOpen={onOpen} />
     {cluster.visits?.length > 0 && <details className="mt-3 text-sm"><summary className="link cursor-pointer">Recorded visit intervals</summary>
-      <ol className="mt-2 max-h-64 space-y-2 overflow-y-auto">{cluster.visits.map((visit, index) => <li key={index} className="border-t border-slate-200 pt-2 text-xs">
+      <ol className="record-scroll mt-2 space-y-2" tabIndex={0} aria-label="Location visits">{cluster.visits.map((visit, index) => <li key={index} className="border-t border-slate-200 pt-2 text-xs">
         {formatUtc(visit.firstTimestamp)} to {formatUtc(visit.lastTimestamp)} · {formatDuration(visit.observedDwellSeconds)}
         <EvidenceLinks ids={[visit.firstEvidenceId, visit.lastEvidenceId]} onOpen={onOpen} />
       </li>)}</ol></details>}

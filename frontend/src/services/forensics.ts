@@ -95,6 +95,8 @@ export const deleteDevice = async (id: number) => {
 // ---------- evidence
 export const searchEvidence = async (params: EvidenceQuery) => (await api.get<Page<Evidence>>('/evidence', { params: compact(params) })).data;
 export const getEvidenceDetail = async (id: number) => (await api.get<EvidenceDetail>(`/evidence/${id}`)).data;
+export const getEvidencePhoto = async (id: number, signal: AbortSignal) =>
+  (await api.get<Blob>(`/evidence/${id}/photo`, { responseType: 'blob', signal })).data;
 export const getRelatedEvidence = async (id: number) => (await api.get<RelatedEvidence[]>(`/evidence/${id}/related`)).data;
 export const getEvidenceFilters = async () => (await api.get<FilterOptions>('/evidence/filters')).data;
 

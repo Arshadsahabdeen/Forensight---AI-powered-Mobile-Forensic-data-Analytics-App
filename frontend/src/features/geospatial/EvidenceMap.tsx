@@ -65,9 +65,15 @@ export function EvidenceMap({ points, movement, clusters, color, mode, trails, s
     view.attributionControl.addAttribution('Natural Earth (offline)');
     const tileUrl = import.meta.env.VITE_MAP_TILE_URL as string | undefined;
     if (tileUrl) {
-      const credit = document.createElement('span');
+      const isOpenStreetMap = tileUrl.startsWith('https://tile.openstreetmap.org/');
+      const credit = isOpenStreetMap ? document.createElement('a') : document.createElement('span');
       credit.textContent = import.meta.env.VITE_MAP_TILE_ATTRIBUTION || 'Configured tile provider';
-      L.tileLayer(tileUrl, { attribution: credit.outerHTML, maxZoom: 19 }).addTo(view);
+      if (credit instanceof HTMLAnchorElement) credit.href = 'https://www.openstreetmap.org/copyright';
+      L.tileLayer(tileUrl, {
+        attribution: credit.outerHTML,
+        maxZoom: 19,
+        referrerPolicy: isOpenStreetMap ? 'strict-origin' : 'no-referrer'
+      }).addTo(view);
     }
     L.control.scale({ imperial: false }).addTo(view);
     const observer = new ResizeObserver(() => view.invalidateSize({ pan: false }));

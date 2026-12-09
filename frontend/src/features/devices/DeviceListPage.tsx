@@ -72,7 +72,7 @@ export default function DeviceListPage() {
           <EmptyState icon={<HardDrive className="h-6 w-6" />} title="No devices found" description="Devices are added manually or registered automatically when an extraction file is imported." />
         ) : devices.data ? (
           <>
-            <Table minWidth={860}>
+            <Table label="Registered devices" minWidth={860}>
               <thead>
                 <tr>
                   <SortableTh label="Device" field="deviceName" sort={sort} direction={direction} onSort={toggleSort} />

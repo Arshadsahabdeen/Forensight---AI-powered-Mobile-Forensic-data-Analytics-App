@@ -112,7 +112,7 @@ function CommunicationWorkspace({ caseId, devices, initialDevice, canEdit, incid
               description={cell ? DAYS[cell.dayOfWeek - 1] + ', ' + hourLabel(cell.hour) + ' UTC' : undefined}
               actions={cell && <Button size="sm" variant="secondary" onClick={() => { setCell(undefined); setPage(0); }}>Clear heatmap selection</Button>} />
             <QueryBody query={records}>{(data) => data.content.length ? <>
-              <Table minWidth={800}><thead><tr><Th>Timestamp</Th><Th>Device</Th><Th>Participants</Th><Th>Type and direction</Th><Th>Duration</Th><Th>Original evidence</Th></tr></thead>
+              <Table label="Communication records" minWidth={800}><thead><tr><Th>Timestamp</Th><Th>Device</Th><Th>Participants</Th><Th>Type and direction</Th><Th>Duration</Th><Th>Original evidence</Th></tr></thead>
                 <tbody>{data.content.map((row) => <Tr key={row.id}>
                   <Td>{formatUtc(row.timestamp)}</Td><Td>{row.deviceName || deviceLabel(row.deviceId)}</Td>
                   <Td><div className="max-w-[18rem] break-words">{row.contact

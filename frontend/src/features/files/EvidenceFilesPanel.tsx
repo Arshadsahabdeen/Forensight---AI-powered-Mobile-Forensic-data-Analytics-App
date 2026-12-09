@@ -168,7 +168,7 @@ export function EvidenceFilesPanel({ caseId, canEdit, devices }: { caseId: numbe
           <EmptyState icon={<FileUp className="h-6 w-6" />} title="No evidence files imported"
             description="Sample synthetic files are available in datasets/samples of the repository." />
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="record-scroll divide-y divide-slate-100" tabIndex={0} aria-label="Original evidence files">
             {files.data?.map((item) => {
               const job = item.latestJob;
               const busy = item.processingStatus === 'RECEIVED' || item.processingStatus === 'PROCESSING';
@@ -279,7 +279,7 @@ function CustodyDrawer({ file, canEdit, onClose }: { file: EvidenceFile | null; 
             {custody.isLoading && <SkeletonRows rows={4} columns={2} />}
             {custody.isError && <Alert tone="danger">{friendlyError(custody.error)}</Alert>}
             {custody.data && custody.data.length === 0 && <p className="text-sm text-slate-500">No events recorded.</p>}
-            <ol className="relative space-y-4 border-l border-slate-200 pl-4">
+            <ol className="record-scroll relative space-y-4 border-l border-slate-200 pl-4" tabIndex={0} aria-label="Custody events">
               {custody.data?.map((event) => (
                 <li key={event.id}>
                   <span className={`absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full border-2 border-white ${event.success ? 'bg-emerald-500' : 'bg-red-500'}`} />

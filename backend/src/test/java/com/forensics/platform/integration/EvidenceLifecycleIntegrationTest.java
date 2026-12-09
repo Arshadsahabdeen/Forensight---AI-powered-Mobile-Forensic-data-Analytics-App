@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -180,6 +181,44 @@ class EvidenceLifecycleIntegrationTest extends IntegrationTestSupport {
         assertThat(uploaded.get("file").get("recordsExtracted").asInt()).isEqualTo(5);
         assertThat(uploaded.get("file").get("sourceFormat").asText()).isEqualTo("UFDR");
         assertThat(Files.exists(Path.of(System.getProperty("java.io.tmpdir"), "outside.xml"))).isFalse();
+    }
+
+    @Test
+    void previewsArchivedPhotoOnlyForAuthorizedCaseMembers() throws Exception {
+        String admin = admin();
+        long caseId = createCase(admin, "Someone Else");
+        byte[] png = Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/yhcAAAAASUVORK5CYII=");
+        var bytes = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(bytes)) {
+            zip.putNextEntry(new ZipEntry("report.xml"));
+            zip.write(("""
+                    <UFDR><photo><fileName>exhibit.png</fileName><caption>Archive exhibit</caption></photo>
+                    <photo><fileName>missing.png</fileName><caption>Metadata-only record</caption></photo></UFDR>
+                    """).getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("media/exhibit.png"));
+            zip.write(png);
+            zip.closeEntry();
+        }
+        assertThat(body(upload(admin, caseId, "archive-photo.ufdr", bytes.toByteArray()))
+                .get("job").get("status").asText()).isEqualTo("SUCCEEDED");
+        var photo = jsonEvidence(admin, caseId, "exhibit.png");
+        String path = "/api/v1/evidence/" + photo.get("id").asLong() + "/photo";
+        var response = mvc.perform(auth(get(path), admin)).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(response.getContentType()).isEqualTo("image/png");
+        assertThat(response.getContentAsByteArray()).isEqualTo(png);
+        mvc.perform(auth(get(path), investigator())).andExpect(status().isForbidden());
+        var missing = jsonEvidence(admin, caseId, "missing.png");
+        mvc.perform(auth(get("/api/v1/evidence/" + missing.get("id").asLong() + "/photo"), admin))
+                .andExpect(status().isNotFound());
+    }
+
+    private JsonNode jsonEvidence(String token, long caseId, String title) throws Exception {
+        var result = body(mvc.perform(auth(get("/api/v1/evidence").param("caseId", Long.toString(caseId))
+                .param("search", title), token)).andExpect(status().isOk()).andReturn());
+        assertThat(result.get("totalElements").asInt()).isEqualTo(1);
+        return result.get("items").get(0);
     }
 
     @Test

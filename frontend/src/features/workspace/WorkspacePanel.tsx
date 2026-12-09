@@ -124,7 +124,7 @@ export function WorkspacePanel({ caseId, canEdit }: { caseId: number; canEdit: b
           {data.narrative.length === 0 ? (
             <EmptyState title="No findings in the narrative" description="Add findings from evidence records, the timeline or the assistant." />
           ) : (
-            <ol className="divide-y divide-slate-100">{data.narrative.map((finding, index) => findingCard(finding, index + 1))}</ol>
+            <ol className="record-scroll divide-y divide-slate-100" tabIndex={0} aria-label="Report narrative">{data.narrative.map((finding, index) => findingCard(finding, index + 1))}</ol>
           )}
         </Card>
       )}
@@ -136,7 +136,7 @@ export function WorkspacePanel({ caseId, canEdit }: { caseId: number; canEdit: b
           {data.findings.some((f) => f.aiGenerated && f.reviewStatus !== 'REVIEWED') && (
             <div className="px-5 pt-4"><Alert tone="warning">AI-assisted findings must be reviewed by a reviewer or administrator other than their author.</Alert></div>
           )}
-          {data.findings.length === 0 ? <EmptyState title="No findings yet" /> : <ul className="divide-y divide-slate-100">{data.findings.map((f) => findingCard(f))}</ul>}
+          {data.findings.length === 0 ? <EmptyState title="No findings yet" /> : <ul className="record-scroll divide-y divide-slate-100" tabIndex={0} aria-label="Investigation findings">{data.findings.map((f) => findingCard(f))}</ul>}
         </Card>
       )}
 
@@ -146,7 +146,7 @@ export function WorkspacePanel({ caseId, canEdit }: { caseId: number; canEdit: b
           {data.bookmarks.length === 0 ? (
             <EmptyState icon={<Bookmark className="h-6 w-6" />} title="No bookmarks" description="Open any evidence record and choose Bookmark." />
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="record-scroll divide-y divide-slate-100" tabIndex={0} aria-label="Evidence bookmarks">
               {data.bookmarks.map((bookmark) => (
                 <li key={bookmark.id} className="flex flex-wrap items-start gap-3 px-5 py-3">
                   <button type="button" onClick={() => setEvidenceId(bookmark.evidenceId)} className="min-w-0 flex-1 text-left">
@@ -169,7 +169,7 @@ export function WorkspacePanel({ caseId, canEdit }: { caseId: number; canEdit: b
           {data.notes.length === 0 ? (
             <EmptyState icon={<NotebookPen className="h-6 w-6" />} title="No notes" />
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="record-scroll divide-y divide-slate-100" tabIndex={0} aria-label="Case notes">
               {data.notes.map((note) => (
                 <li key={note.id} className="px-5 py-3">
                   <div className="flex items-start gap-2">

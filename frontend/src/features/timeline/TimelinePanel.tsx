@@ -120,10 +120,10 @@ export function TimelinePanel({ caseId, devices, initialDeviceId, initialSearch 
             description={data.totalUndated > 0 ? 'Some records have no usable timestamp; they are listed below.' : 'Import evidence or widen the filters.'} />
         ) : data ? (
           <>
-            <div className={timeline.isFetching ? 'opacity-60' : ''}>
+            <div role="region" aria-label="Dated timeline events" tabIndex={0} className={`record-scroll ${timeline.isFetching ? 'opacity-60' : ''}`}>
               {groupByUtcDay(data.events).map((group) => (
                 <section key={group.day}>
-                  <h3 className="sticky top-14 z-[1] border-y border-slate-200 bg-slate-50 px-5 py-1.5 text-xs font-semibold text-slate-600">
+                  <h3 className="sticky top-0 z-[1] border-y border-slate-200 bg-slate-50 px-5 py-1.5 text-xs font-semibold text-slate-600">
                     {formatDayHeading(group.day)} <span className="font-normal text-slate-400">(UTC)</span>
                   </h3>
                   <ol>
@@ -141,7 +141,7 @@ export function TimelinePanel({ caseId, devices, initialDeviceId, initialSearch 
       {data && data.undated.length > 0 && (
         <Card>
           <CardHeader title={`Undated records (${data.totalUndated})`} description="Missing or unparseable timestamps. These cannot be placed in time; original text is preserved." />
-          <ol>{data.undated.map((event) => <EventRow key={event.evidenceId} event={event} onOpen={setSelected} />)}</ol>
+          <ol className="record-scroll" tabIndex={0} aria-label="Undated timeline events">{data.undated.map((event) => <EventRow key={event.evidenceId} event={event} onOpen={setSelected} />)}</ol>
         </Card>
       )}
       <EvidenceDrawer evidenceId={selected} onClose={() => setSelected(null)} onSelect={setSelected} />

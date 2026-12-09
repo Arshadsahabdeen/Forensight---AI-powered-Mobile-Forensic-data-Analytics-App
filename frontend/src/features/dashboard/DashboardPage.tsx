@@ -188,7 +188,7 @@ export default function DashboardPage() {
               <h2 id="ongoing-cases-heading" className="text-lg font-semibold tracking-tight text-slate-950">Ongoing cases</h2>
               <p className="mb-3 mt-0.5 text-sm text-slate-600">Latest updates across open, active, and on-hold investigations.</p>
               {data.ongoingCases.length ? (
-                <ul className={caseGrid}>
+                <ul className={`record-scroll ${caseGrid}`} tabIndex={0} aria-labelledby="ongoing-cases-heading">
                   {data.ongoingCases.map((item) => (
                     <li key={item.id} className="min-w-0"><CaseCard item={item} /></li>
                   ))}
@@ -203,7 +203,7 @@ export default function DashboardPage() {
               <h2 id="closed-cases-heading" className="text-lg font-semibold tracking-tight text-slate-950">Recently closed</h2>
               <p className="mb-3 mt-0.5 text-sm text-slate-600">Closed cases, ordered by their last update.</p>
               {data.closedCases.length ? (
-                <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+                <ul className="record-scroll grid gap-3 sm:grid-cols-2 xl:grid-cols-1" tabIndex={0} aria-labelledby="closed-cases-heading">
                   {data.closedCases.map((item) => (
                     <li key={item.id} className="min-w-0"><CaseCard item={item} /></li>
                   ))}
@@ -217,7 +217,7 @@ export default function DashboardPage() {
           {activity.length > 0 && (
             <section aria-labelledby="dashboard-activity" className="surface-card p-4 sm:p-5">
               <h2 id="dashboard-activity" className="text-base font-semibold text-slate-950">Recent case activity</h2>
-              <ul className="mt-2 divide-y divide-slate-100">
+              <ul className="record-scroll mt-2 divide-y divide-slate-100" tabIndex={0} aria-labelledby="dashboard-activity">
                 {activity.map((item) => (
                   <li key={item.id} className="flex flex-wrap justify-between gap-x-3 gap-y-1 py-2.5 text-sm">
                     <Link to={`/cases/${item.caseId}?tab=activity`} className="link min-w-0 break-words">

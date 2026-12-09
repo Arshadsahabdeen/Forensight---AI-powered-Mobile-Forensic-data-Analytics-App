@@ -59,7 +59,7 @@ function Network({ data, deviceLabel, onOpen }: { data: Graph; deviceLabel: (id:
             selection={selection} onSelect={setSelection} onFocus={focusOn} evidenceCountLabel="linked records" />
           <p className="border-t border-slate-200 px-4 py-2 text-xs text-slate-600">Squares are devices. Circles are contacts. Line width shows communication frequency.</p>
         </> : <>
-          <Table minWidth={580}><thead><tr><Th>Node</Th><Th>Community</Th><Th>Degree</Th><Th>Betweenness</Th></tr></thead>
+          <Table label="Network entities" minWidth={580}><thead><tr><Th>Node</Th><Th>Community</Th><Th>Degree</Th><Th>Betweenness</Th></tr></thead>
             <tbody>{nodes.map((item) => {
               const details = nodesById.get(item.id)!;
               return <Tr key={item.id} selected={node?.id === item.id}>
@@ -67,7 +67,7 @@ function Network({ data, deviceLabel, onOpen }: { data: Graph; deviceLabel: (id:
                 <Td>{details.community}</Td><Td>{details.degreeCentrality.toFixed(3)}</Td><Td>{details.betweennessCentrality.toFixed(3)}</Td>
               </Tr>;
             })}</tbody></Table>
-          <Table minWidth={580}><thead><tr><Th>Relationship</Th><Th>Record count</Th><Th>First seen</Th></tr></thead>
+          <Table label="Network relationships" minWidth={580}><thead><tr><Th>Relationship</Th><Th>Record count</Th><Th>First seen</Th></tr></thead>
             <tbody>{edges.map((item) => <Tr key={item.id} selected={edge?.id === item.id}>
               <Td><button type="button" className="link text-left" onClick={() => setSelection({ kind: 'edge', id: item.id })}>{label(item.source)} ↔ {label(item.target)}</button></Td>
               <Td>{item.recordCount}</Td><Td>{formatUtc(item.firstSeen)}</Td>
@@ -99,7 +99,7 @@ function Network({ data, deviceLabel, onOpen }: { data: Graph; deviceLabel: (id:
       </Card>
     </div>
     <Card><CardHeader title="Shared contacts across devices" />
-      {data.sharedContacts.length ? <Table minWidth={550}><thead><tr><Th>Contact</Th><Th>Devices</Th><Th>Supporting evidence</Th></tr></thead>
+      {data.sharedContacts.length ? <Table label="Shared contacts" minWidth={550}><thead><tr><Th>Contact</Th><Th>Devices</Th><Th>Supporting evidence</Th></tr></thead>
         <tbody>{data.sharedContacts.map((item) => <Tr key={item.contact}><Td>{item.contact}</Td>
           <Td>{item.deviceIds.map(deviceLabel).join(', ')}</Td><Td><EvidenceLinks ids={item.evidenceIds} onOpen={onOpen} /></Td>
         </Tr>)}</tbody></Table> : <EmptyState title="No shared contacts in this scope" />}

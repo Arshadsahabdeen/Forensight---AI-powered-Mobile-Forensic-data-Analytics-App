@@ -408,7 +408,7 @@ export function GraphCanvas({ nodes, edges, positions, matches, highlighted, sel
 
 function RelationshipTable({ edges, entityById, onSelect }: { edges: GraphRelationship[]; entityById: Map<string, GraphEntity>; onSelect: (s: Selection) => void }) {
   return (
-    <Table minWidth={720}>
+    <Table label="Evidence relationships" minWidth={720}>
       <thead>
         <tr><Th>From</Th><Th>Relationship</Th><Th>To</Th><Th>Basis</Th><Th className="text-right">Records</Th></tr>
       </thead>

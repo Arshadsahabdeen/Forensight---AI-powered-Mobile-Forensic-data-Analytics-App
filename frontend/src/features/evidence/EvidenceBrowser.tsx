@@ -142,7 +142,7 @@ export function EvidenceBrowser({ caseId, deviceId, fileId, initialFilters, show
           description={active ? 'No records match these filters.' : 'Import an extraction file into a case to create evidence records.'} />
       ) : results.data ? (
         <>
-          <Table minWidth={900}>
+          <Table label="Evidence records" minWidth={900}>
             <thead>
               <tr>
                 <SortableTh label="Time (UTC)" field="eventTime" sort={sort} direction={direction} onSort={toggleSort} />

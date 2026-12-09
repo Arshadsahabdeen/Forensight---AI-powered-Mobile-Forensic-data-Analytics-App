@@ -78,7 +78,7 @@ export default function AuditLogsPage() {
           <EmptyState title="No audit records match" />
         ) : logs.data ? (
           <>
-            <Table minWidth={960}>
+            <Table label="Audit entries" minWidth={960}>
               <thead><tr><Th>#</Th><Th>Time (UTC)</Th><Th>Actor</Th><Th>Action</Th><Th>Description</Th><Th>Context</Th><Th>Result</Th></tr></thead>
               <tbody className={logs.isFetching ? 'opacity-60' : ''}>
                 {logs.data.items.map((log) => (

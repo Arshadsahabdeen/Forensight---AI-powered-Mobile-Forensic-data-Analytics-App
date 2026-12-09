@@ -178,7 +178,7 @@ function Overview({ data, onTab }: { data: CaseDetail; onTab: (tab: string) => v
         {data.devices.length === 0 ? (
           <EmptyState title="No devices registered" description="Add a device manually or import an extraction file; devices are registered from file metadata." />
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="record-scroll case-device-scroll divide-y divide-slate-100" tabIndex={0} aria-label="Case devices">
             {data.devices.map((device) => (
               <li key={device.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                 <div className="min-w-0 flex-1">
@@ -203,7 +203,7 @@ function ActivityList({ data }: { data: CaseDetail }) {
       {data.activity.length === 0 ? (
         <EmptyState title="No activity recorded" />
       ) : (
-        <ul className="divide-y divide-slate-100">
+        <ul className="record-scroll divide-y divide-slate-100" tabIndex={0} aria-label="Case activity">
           {data.activity.map((item) => (
             <li key={item.id} className="flex flex-wrap items-start gap-3 px-5 py-3">
               <div className="min-w-0 flex-1">

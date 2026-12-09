@@ -58,7 +58,7 @@ export default function UserAdminPage() {
         {users.isLoading ? <SkeletonRows rows={6} columns={4} /> : users.isError ? (
           <ErrorState message={friendlyError(users.error)} onRetry={() => void users.refetch()} />
         ) : filtered.length === 0 ? <EmptyState title="No users match" /> : (
-          <Table minWidth={880}>
+          <Table label="User accounts" minWidth={880}>
             <thead><tr><Th>User</Th><Th>Role</Th><Th>Status</Th><Th>Last sign-in</Th><Th className="text-right">Actions</Th></tr></thead>
             <tbody>
               {filtered.map((u) => {

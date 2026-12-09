@@ -96,7 +96,7 @@ export default function ProcessingPage() {
           <EmptyState icon={<Activity className="h-6 w-6" />} title="No processing jobs" description="Jobs appear when evidence files are uploaded to a case." />
         ) : jobs.data ? (
           <>
-            <Table minWidth={880}>
+            <Table label="Processing jobs" minWidth={880}>
               <thead><tr><Th>Job</Th><Th>File</Th><Th>Case / device</Th><Th>Status</Th><Th>Progress</Th><Th>Started</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
               <tbody>
                 {jobs.data.items.map((job) => (
@@ -163,7 +163,7 @@ function JobDrawer({ jobId, onClose }: { jobId: number | null; onClose: () => vo
           {data.job.errorMessage && <Alert tone="danger" title="Error">{data.job.errorMessage}</Alert>}
           <div>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Processing log</h3>
-            <ol className="space-y-1.5 rounded-md border border-slate-200 bg-slate-50 p-3">
+            <ol className="record-scroll space-y-1.5 rounded-md border border-slate-200 bg-slate-50 p-3" tabIndex={0} aria-label="Processing log">
               {data.logs.map((entry) => (
                 <li key={entry.id} className="mono flex gap-2">
                   <span className="shrink-0 text-slate-400">{entry.loggedAt.slice(11, 19)}</span>

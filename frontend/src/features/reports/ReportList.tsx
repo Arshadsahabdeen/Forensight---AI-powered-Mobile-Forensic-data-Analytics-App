@@ -40,7 +40,7 @@ export function ReportList({ reports, showCase = false }: { reports: ReportSumma
 
   return (
     <>
-      <Table minWidth={820}>
+      <Table label="Investigation reports" minWidth={820}>
         <thead>
           <tr>
             <Th>Report</Th>

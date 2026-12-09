@@ -62,7 +62,7 @@ export function AnalysisSections({ analysis, onOpenEvidence }: { analysis: CaseA
             {section.id === 'related-cases' ? 'No exact identifier links appeared in the inspected comparison records.'
               : 'No corresponding observations were found in this case.'}
           </p></CardBody> : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="record-scroll divide-y divide-slate-100" tabIndex={0} aria-label={section.title}>
               {section.items.map((item, index) => (
                 <li key={index} className="space-y-1.5 px-4 py-3 sm:px-5">
                   <h3 className="break-words text-sm font-semibold text-slate-900">{item.title}</h3>

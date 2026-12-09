@@ -141,7 +141,7 @@ function SnapshotView({ snapshot: s, sha, verified, reviewedBy, reviewedAt }: { 
 
       <Card>
         <CardHeader title="2. Devices" />
-        <Table minWidth={700}>
+        <Table label="Evidence sources" minWidth={700}>
           <thead><tr><Th>Device</Th><Th>IMEI / serial</Th><Th>OS</Th><Th>Acquisition</Th><Th className="text-right">Records</Th></tr></thead>
           <tbody>
             {s.devices.map((d) => (
@@ -160,7 +160,7 @@ function SnapshotView({ snapshot: s, sha, verified, reviewedBy, reviewedAt }: { 
       <Card>
         <CardHeader title="3. Evidence sources and integrity" />
         {s.evidenceSources.length === 0 ? <CardBody><p className="text-sm text-slate-500">No evidence files were imported.</p></CardBody> : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="record-scroll divide-y divide-slate-100" tabIndex={0} aria-label="Report evidence">
             {s.evidenceSources.map((f) => (
               <li key={f.id} className="px-5 py-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -198,7 +198,7 @@ function SnapshotView({ snapshot: s, sha, verified, reviewedBy, reviewedAt }: { 
       <Card>
         <CardHeader title="5. Findings (chronological narrative)" />
         {s.findings.length === 0 ? <CardBody><p className="text-sm text-slate-500">No findings were recorded.</p></CardBody> : (
-          <ol className="divide-y divide-slate-100">
+          <ol className="record-scroll divide-y divide-slate-100" tabIndex={0} aria-label="Report findings">
             {s.findings.map((f, index) => (
               <li key={f.id} className={`px-5 py-4 ${f.aiGenerated && f.reviewStatus !== 'REVIEWED' ? 'bg-amber-50/60' : ''}`}>
                 <p className="text-sm font-semibold text-slate-900">5.{index + 1} {f.title}</p>
@@ -213,7 +213,7 @@ function SnapshotView({ snapshot: s, sha, verified, reviewedBy, reviewedAt }: { 
                 <p className="mt-1 text-xs text-slate-500">Recorded by {f.createdBy}{f.reviewedBy ? ` · ${humanize(f.reviewStatus).toLowerCase()} by ${f.reviewedBy}` : ''}</p>
                 {f.evidence.length > 0 && (
                   <div className="mt-2 rounded-md border border-slate-200">
-                    <Table minWidth={640}>
+                    <Table label="Finding evidence" minWidth={640}>
                       <thead><tr><Th>Record</Th><Th>Time</Th><Th>Content</Th><Th>Source</Th></tr></thead>
                       <tbody>{f.evidence.map((item) => <RefRow key={item.evidenceId} item={item} />)}</tbody>
                     </Table>
@@ -228,7 +228,7 @@ function SnapshotView({ snapshot: s, sha, verified, reviewedBy, reviewedAt }: { 
       <Card>
         <CardHeader title={`6. ${s.fullTimelineIncluded ? 'Timeline (all records)' : 'Key events (cited or bookmarked)'}`} />
         {s.keyEvents.length === 0 ? <CardBody><p className="text-sm text-slate-500">No events selected.</p></CardBody> : (
-          <Table minWidth={700}>
+          <Table label="Key timeline events" minWidth={700}>
             <thead><tr><Th>Record</Th><Th>Time</Th><Th>Content</Th><Th>Source</Th></tr></thead>
             <tbody>{s.keyEvents.map((event) => <RefRow key={event.evidence.evidenceId} item={event.evidence} />)}</tbody>
           </Table>
@@ -250,7 +250,7 @@ function SnapshotView({ snapshot: s, sha, verified, reviewedBy, reviewedAt }: { 
         <CardHeader title="9. Audit information"
           description={`Audit hash chain at generation: ${s.auditChain.status} (${s.auditChain.recordsChecked} chained, ${s.auditChain.legacyUnchainedRecords} older unchained record(s)).`} />
         {s.auditTrail.length === 0 ? <CardBody><p className="text-sm text-slate-500">Audit trail not included.</p></CardBody> : (
-          <Table minWidth={720}>
+          <Table label="Analysis evidence" minWidth={720}>
             <thead><tr><Th>#</Th><Th>Time</Th><Th>Actor</Th><Th>Action</Th><Th>Description</Th></tr></thead>
             <tbody>
               {s.auditTrail.map((a) => (
