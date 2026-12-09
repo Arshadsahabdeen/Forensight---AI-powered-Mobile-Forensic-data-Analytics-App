@@ -2,6 +2,7 @@ package com.forensics.platform.service;
 
 import com.forensics.platform.dto.EvidenceDtos.RelatedEvidenceResponse;
 import com.forensics.platform.dto.RelationshipGraphDto;
+import com.forensics.platform.dto.RelationshipGraphDto.CaseScope;
 import com.forensics.platform.entity.Evidence;
 import com.forensics.platform.mapper.EvidenceMapper;
 import com.forensics.platform.repository.EvidenceRepository;
@@ -47,11 +48,13 @@ public class RelationshipGraphService {
         if (compareCaseIds != null) {
             cases.addAll(compareCaseIds);
         }
+        List<CaseScope> scopes = new ArrayList<>();
         for (Long selectedCase : cases) {
             if (selectedCase == null || selectedCase <= 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid case ID");
             }
-            caseAccessService.requireViewable(selectedCase, authentication);
+            var investigation = caseAccessService.requireViewable(selectedCase, authentication);
+            scopes.add(new CaseScope(investigation.getId(), investigation.getCaseNumber(), investigation.getTitle()));
         }
         if (windowMinutes < 0 || windowMinutes > 24 * 60) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "windowMinutes must be between 0 and 1440");
@@ -74,7 +77,7 @@ public class RelationshipGraphService {
         }
         evidence = evidence.stream().sorted(Comparator.comparing(Evidence::getId)).toList();
         return CorrelationEngine.build(evidence, new CorrelationEngine.Options(caseId, deviceId, includeEvents,
-                Duration.ofMinutes(windowMinutes), maxEntities));
+                Duration.ofMinutes(windowMinutes), maxEntities), scopes);
     }
 
     /**

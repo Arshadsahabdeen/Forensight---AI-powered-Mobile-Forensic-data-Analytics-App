@@ -1,4 +1,4 @@
-"""Install and verify the three fictional Coimbatore investigations on an isolated workspace."""
+"""Install and verify the fictional Coimbatore investigations on an isolated workspace."""
 import argparse
 import hashlib
 import io
@@ -75,6 +75,27 @@ CASES = (
         "question": "annex photo was included",
         "search": "storage annex",
     },
+    {
+        "number": "CBD-26-041", "title": "Ganapathy Handset Recovery", "type": "Recovered property",
+        "area": "Ganapathy", "position": (11.0472, 76.9904), "status": "OPEN",
+        "incident": "2026-11-26T16:20:00+05:30",
+        "caseFile": "Two handsets were submitted to a fictional property desk following a recovered-property report. The primary handset contains one missed call from a number also recorded in the Singanallur inquiry. The circumstances of the call and the identity of the caller are unverified.",
+        "people": ("Ilan Nandhan", "Nila Arasu"),
+        "brands": (("Samsung", "Galaxy A34", "Android"), ("Apple", "iPhone 11", "iOS")),
+        "thread": "property-desk",
+        "messages": (
+            "The property desk receipt is in the conversation export. Keep the full thread for the owner.",
+            "The recovered handset has an unread missed call with an unsaved number.",
+            "The property desk logged both items separately. Compare the receipt timestamps.",
+            "The person who reported the handsets could not identify the missed caller.",
+        ),
+        "photos": (),
+        "linked_number": "+12025550130",
+        "match": "Property intake vicinity", "finding": "Recovered handsets and a shared phone number",
+        "assessment": "The receipt and device records support a recovered-property inquiry. One missed call references a number present in the Singanallur case. This is a shared identifier for follow-up, and the caller and relevance of the call still require confirmation.",
+        "question": "property desk receipt is in the conversation export",
+        "search": "property desk",
+    },
 )
 
 
@@ -127,7 +148,7 @@ def build_files(scenario_index, scenario):
         field(account, "service", "Telegram")
         field(account, "username", owner.lower().replace(" ", "."))
         field(account, "email", email)
-        if index < 2:
+        if index < 2 and scenario_index < 4:
             shared = artifact(root, "contact", phone="+12025550199", timestamp=before.isoformat())
             field(shared, "name", "Common handset repair desk")
             field(shared, "email", "repair.desk@example.com")
@@ -148,6 +169,9 @@ def build_files(scenario_index, scenario):
                      timestamp=(incident + timedelta(seconds=index * 22)).isoformat())
         artifact(root, "callRecord", sender=people[(index + 1) % len(people)][1], receiver=number,
                  direction="missed", durationSeconds=0, timestamp=(incident + timedelta(minutes=31)).isoformat())
+        if index == 0 and scenario.get("linked_number"):
+            artifact(root, "callRecord", sender=scenario["linked_number"], receiver=number, direction="missed",
+                     durationSeconds=0, timestamp=(incident + timedelta(minutes=3)).isoformat())
 
         for minutes, shift_lat, shift_lon, source in (
             (-88, 0.0064 + index * 0.0008, -0.0053 + index * 0.0013, "GPS"),
@@ -234,7 +258,7 @@ def prepare(api, reviewer, scenario_index, scenario, existing):
     assert matches["items"]
     assert csv_rows(api.call(geo + "/export")) == len(points) + 1
     stats = api.call(comm + "/stats")
-    assert stats["total"] > 80 and stats["missed"] == len(file_ids)
+    assert stats["total"] > 80 and stats["missed"] == len(file_ids) + int("linked_number" in scenario)
     assert sum(cell["count"] for cell in api.call(comm + "/heatmap")) == stats["total"]
     graph = api.call(comm + "/graph")
     assert graph["edges"] and graph["sharedContacts"]
@@ -327,6 +351,11 @@ def main():
     assert dashboard["evidence"]["communicationRecords"] == sum(row["communications"] for row in results)
     comparison = api.call(f"/cases/{results[0]['caseId']}/correlations?compareCaseIds={results[1]['caseId']}")
     assert any(row["type"] == "EXACT_SHARED_IDENTIFIER" for row in comparison["relationships"])
+    linked = api.call(f"/cases/{results[3]['caseId']}/correlations?compareCaseIds={results[2]['caseId']}")
+    summary, = linked["comparisons"]
+    assert summary["totalSignals"] == 1 and summary["signals"][0]["label"] == CASES[3]["linked_number"]
+    independent = api.call(f"/cases/{results[3]['caseId']}/correlations?compareCaseIds={results[0]['caseId']}")
+    assert independent["comparisons"][0]["totalSignals"] == 0
     other = Api(options.origin)
     other.login(os.environ.get("FORENSIGHT_QA_OTHER_INVESTIGATOR", "inv01"))
     other.call(f"/cases/{results[0]['caseId']}/geospatial/points", status=403)

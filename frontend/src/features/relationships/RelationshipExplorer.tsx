@@ -13,6 +13,7 @@ import { Table, Td, Th, Tr } from '../../components/ui/Table';
 import { BASIS_LABELS, formatUtc, humanize } from '../../lib/format';
 import { CasePicker } from '../../components/common/CasePicker';
 import { EvidenceDrawer } from '../evidence/EvidenceDrawer';
+import { ComparisonSummary } from './ComparisonSummary';
 import { layoutGraph, neighbourhood } from './graphLayout';
 import type { CaseDetail, EntityType, GraphEntity, GraphRelationship } from '../../types/api';
 
@@ -30,9 +31,15 @@ const COLORS: Record<EntityType, string> = {
 
 export type Selection = { kind: 'node' | 'edge'; id: string } | null;
 
-export function RelationshipExplorer({ caseId, devices, allowComparison = false, initialSearch = '' }: { caseId: number; devices: Pick<CaseDetail['devices'][number], 'id' | 'deviceName'>[]; allowComparison?: boolean; initialSearch?: string }) {
+export function RelationshipExplorer({ caseId, devices, compareCaseId, onCompareCase, initialSearch = '' }: {
+  caseId: number;
+  devices: Pick<CaseDetail['devices'][number], 'id' | 'deviceName'>[];
+  compareCaseId?: number;
+  onCompareCase?: (caseId: number | undefined) => void;
+  initialSearch?: string;
+}) {
   const [deviceId, setDeviceId] = useState('');
-  const [compareCaseId, setCompareCaseId] = useState<number>();
+  const [expandedComparison, setExpandedComparison] = useState<number>();
   const [includeEvents, setIncludeEvents] = useState(false);
   const [windowMinutes, setWindowMinutes] = useState(15);
   const [types, setTypes] = useState<Set<EntityType>>(new Set(TYPES));
@@ -47,8 +54,10 @@ export function RelationshipExplorer({ caseId, devices, allowComparison = false,
 
   const graph = useQuery({
     queryKey: ['correlations', caseId, compareCaseId, deviceId, includeEvents, windowMinutes],
-    queryFn: () => getCorrelations(caseId, { deviceId: deviceId ? Number(deviceId) : undefined, includeEvents, windowMinutes, compareCaseIds: compareCaseId ? String(compareCaseId) : undefined })
+    queryFn: () => getCorrelations(caseId, { deviceId: deviceId && !compareCaseId ? Number(deviceId) : undefined, includeEvents, windowMinutes, compareCaseIds: compareCaseId ? String(compareCaseId) : undefined })
   });
+  const comparison = graph.data?.comparisons?.[0];
+  const fullGraphVisible = !comparison || expandedComparison === compareCaseId;
 
   const entityById = useMemo(() => new Map((graph.data?.entities ?? []).map((entity) => [entity.id, entity])), [graph.data]);
 
@@ -66,7 +75,9 @@ export function RelationshipExplorer({ caseId, devices, allowComparison = false,
     return { nodes: candidateNodes, edges: candidateEdges };
   }, [graph.data, types, basis, focus, hops]);
 
-  const positions = useMemo(() => layoutGraph(nodes.map((n) => ({ id: n.id, group: n.type })), edges, WIDTH, HEIGHT), [nodes, edges]);
+  const positions = useMemo(() => fullGraphVisible && view === 'graph'
+    ? layoutGraph(nodes.map((n) => ({ id: n.id, group: n.type })), edges, WIDTH, HEIGHT) : new Map(),
+  [nodes, edges, fullGraphVisible, view]);
   const term = search.trim().toLowerCase();
   const matches = useMemo(
     () => (term ? nodes.filter((n) => n.label.toLowerCase().includes(term) || n.variants.some((v) => v.toLowerCase().includes(term))).map((n) => n.id) : []),
@@ -101,10 +112,11 @@ export function RelationshipExplorer({ caseId, devices, allowComparison = false,
   return (
     <div className="space-y-4">
       <Card>
-        {allowComparison && <div className="px-4 pt-4">
+        {onCompareCase && <div className={`px-4 pt-4 ${fullGraphVisible ? '' : 'pb-4'}`}>
           <Field label="Compare with another case">
-            {({ id }) => <CasePicker id={id} value={compareCaseId} excludeCaseId={caseId} onChange={(next) => {
-              setCompareCaseId(next);
+            {({ id }) => <CasePicker id={id} label="Compare with another case" value={compareCaseId} excludeCaseId={caseId} onChange={(next) => {
+              onCompareCase(next);
+              setExpandedComparison(undefined);
               setDeviceId('');
               setFocus(null);
               setSelection(null);
@@ -112,6 +124,7 @@ export function RelationshipExplorer({ caseId, devices, allowComparison = false,
             }} />}
           </Field>
         </div>}
+        {fullGraphVisible && <>
         <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">
           <Field label="Device">
             {(props) => (
@@ -163,12 +176,16 @@ export function RelationshipExplorer({ caseId, devices, allowComparison = false,
             <Checkbox label="Show individual events" checked={includeEvents} onChange={(event) => setIncludeEvents(event.target.checked)} />
           </div>
         </div>
+        </>}
       </Card>
 
-      {graph.data && <Alert tone="info">{graph.data.disclaimer}</Alert>}
-      {graph.data?.truncated && <Alert tone="warning">The graph was limited to the most connected entities. Filter by device or focus on an entity to see more.</Alert>}
+      {comparison && <ComparisonSummary key={comparison.first.id + ':' + comparison.second.id} comparison={comparison}
+        onOpenEvidence={setEvidenceId} showFullGraph={fullGraphVisible}
+        onToggleGraph={() => setExpandedComparison(fullGraphVisible ? undefined : compareCaseId)} />}
+      {fullGraphVisible && graph.data && <Alert tone="info">{graph.data.disclaimer}</Alert>}
+      {fullGraphVisible && graph.data?.truncated && <Alert tone="warning">The graph was limited to the most connected entities. Filter by device or focus on an entity to see more.</Alert>}
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
+      {fullGraphVisible && <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-4 py-2">
             <div className="inline-flex rounded-md border border-slate-300 p-0.5" role="group" aria-label="View">
@@ -272,7 +289,7 @@ export function RelationshipExplorer({ caseId, devices, allowComparison = false,
             )}
           </CardBody>
         </Card>
-      </div>
+      </div>}
       <EvidenceDrawer evidenceId={evidenceId} onClose={() => setEvidenceId(null)} onSelect={setEvidenceId} />
     </div>
   );
@@ -416,7 +433,7 @@ function RelationshipTable({ edges, entityById, onSelect }: { edges: GraphRelati
         {[...edges].sort((a, b) => b.recordCount - a.recordCount).map((rel) => (
           <Tr key={rel.id} onClick={() => onSelect({ kind: 'edge', id: rel.id })}>
             <Td>{entityById.get(rel.source)?.label}</Td>
-            <Td><span className="text-xs">{humanize(rel.type)}</span></Td>
+            <Td><button type="button" className="link text-left text-xs" onClick={() => onSelect({ kind: 'edge', id: rel.id })}>{humanize(rel.type)}</button></Td>
             <Td>{entityById.get(rel.target)?.label}</Td>
             <Td><StatusBadge value={rel.basis} label={BASIS_LABELS[rel.basis]} /></Td>
             <Td className="text-right tabular-nums">{rel.recordCount}</Td>

@@ -204,6 +204,10 @@ public final class CorrelationEngine {
     public record Options(Long caseId, Long deviceId, boolean includeEvents, Duration proximityWindow, int maxEntities) {}
 
     public static RelationshipGraphDto build(List<Evidence> evidence, Options options) {
+        return build(evidence, options, List.of());
+    }
+
+    static RelationshipGraphDto build(List<Evidence> evidence, Options options, List<RelationshipGraphDto.CaseScope> scopes) {
         Builder builder = new Builder();
         Map<Long, Device> devices = new LinkedHashMap<>();
         for (Evidence e : evidence) {
@@ -409,7 +413,10 @@ public final class CorrelationEngine {
             }
         }
 
-        return builder.result(options, evidence.size());
+        var comparisons = scopes.size() < 2 ? List.<RelationshipGraphDto.Comparison>of()
+                : CaseComparisonSummary.build(scopes, evidence, exact, identity, builder.edges.values().stream()
+                        .filter(edge -> edge.type.equals("CORROBORATED_BY")).map(edge -> edge.evidence).toList());
+        return builder.result(options, evidence.size(), comparisons);
     }
 
     private static String exactIdentifier(Identifier id) {
@@ -527,7 +534,7 @@ public final class CorrelationEngine {
             return node == null ? key : node.label;
         }
 
-        RelationshipGraphDto result(Options options, int evidenceConsidered) {
+        RelationshipGraphDto result(Options options, int evidenceConsidered, List<RelationshipGraphDto.Comparison> comparisons) {
             Set<String> kept = new HashSet<>();
             List<Node> ordered = new ArrayList<>(nodes.values());
             ordered.sort(Comparator.comparing((Node n) -> !"DEVICE".equals(n.type))
@@ -551,7 +558,7 @@ public final class CorrelationEngine {
                     .toList();
 
             return new RelationshipGraphDto(options.caseId(), options.deviceId(), Instant.now(), evidenceConsidered,
-                    entities, relationships, RULES, DISCLAIMER, truncated);
+                    entities, relationships, RULES, DISCLAIMER, truncated, comparisons);
         }
 
         private static String entityNote(Node n) {

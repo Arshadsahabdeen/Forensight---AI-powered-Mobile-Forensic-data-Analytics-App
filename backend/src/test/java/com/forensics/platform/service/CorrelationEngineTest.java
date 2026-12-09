@@ -1,6 +1,7 @@
 package com.forensics.platform.service;
 
 import com.forensics.platform.dto.RelationshipGraphDto;
+import com.forensics.platform.dto.RelationshipGraphDto.CaseScope;
 import com.forensics.platform.entity.Device;
 import com.forensics.platform.entity.Evidence;
 import com.forensics.platform.entity.InvestigationCase;
@@ -50,6 +51,38 @@ class CorrelationEngineTest {
         assertThat(CorrelationEngine.phoneKey("080-4455-6677")).isEqualTo(CorrelationEngine.phoneKey("08044556677"));
         assertThat(CorrelationEngine.phoneKey("john@example.com")).isNull();
         assertThat(CorrelationEngine.phoneKey("2026")).isNull();
+    }
+
+    @Test
+    void comparisonsCiteBothCasesAndReturnAnExplicitEmptyPair() {
+        var a = TestEvidence.investigationCase(1);
+        var b = TestEvidence.investigationCase(2);
+        var noMatch = TestEvidence.investigationCase(3);
+        Device first = TestEvidence.device(1, a, "First phone");
+        Device second = TestEvidence.device(2, b, "Second phone");
+        Device third = TestEvidence.device(3, noMatch, "Third phone");
+        Evidence onA = TestEvidence.contact(first, "Service contact", "+12025550130");
+        Evidence onB = TestEvidence.call(second, "+1 (202) 555-0130", "+12025550140",
+                "Missed call", "2026-07-14T03:50:00Z");
+        Evidence onC = TestEvidence.contact(third, "Different contact", "+912025550130");
+        var cases = List.of(new CaseScope(1L, "FIRST", "First"), new CaseScope(2L, "SECOND", "Second"),
+                new CaseScope(3L, "OTHER", "Other"));
+
+        var result = CorrelationEngine.build(List.of(onA, onB, onC),
+                new CorrelationEngine.Options(1L, null, false, Duration.ZERO, 10), cases);
+
+        assertThat(result.comparisons()).hasSize(3);
+        var linked = result.comparisons().getFirst();
+        assertThat(linked.firstRecords()).isEqualTo(1);
+        assertThat(linked.secondRecords()).isEqualTo(1);
+        assertThat(linked.exactSignals()).isEqualTo(1);
+        assertThat(linked.signals()).singleElement().satisfies(signal -> {
+            assertThat(signal.label()).isEqualTo("+12025550130");
+            assertThat(signal.firstEvidence().evidenceIds()).containsExactly(onA.getId());
+            assertThat(signal.secondEvidence().evidenceIds()).containsExactly(onB.getId());
+        });
+        assertThat(result.comparisons().subList(1, 3))
+                .allSatisfy(pair -> assertThat(pair.totalSignals()).isZero());
     }
 
     @Test

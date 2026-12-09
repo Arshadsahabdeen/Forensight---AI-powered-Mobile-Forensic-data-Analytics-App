@@ -243,6 +243,10 @@ class EvidenceLifecycleIntegrationTest extends IntegrationTestSupport {
         assertThat(combined.get("relationships").findValuesAsText("type")).contains("SHARED_IDENTIFIER");
         assertThat(combined.get("relationships").findValuesAsText("type"))
                 .contains("EXACT_SHARED_IDENTIFIER", "POSSIBLE_IDENTITY_LINK");
+        var comparisons = combined.get("comparisons");
+        assertThat(comparisons.size()).isEqualTo(1);
+        assertThat(comparisons.get(0).path("signals").findValuesAsText("type"))
+                .contains("EXACT_IDENTIFIER", "POSSIBLE_IDENTITY");
         assertThat(combined.get("evidenceConsidered").asInt()).isGreaterThan(single.get("evidenceConsidered").asInt());
     }
 

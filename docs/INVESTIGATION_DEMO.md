@@ -1,18 +1,20 @@
 # Coimbatore investigations
 
-Open [Forensight](http://localhost:3000) and sign in as Aarav Sharma (username `investigator`). The three investigations and all supporting records are fictional. Coordinates are near actual Coimbatore neighbourhoods and are illustrative. They identify no actual incident or premises.
+Open [Forensight](http://localhost:3000) and sign in as Aarav Sharma (username `investigator`). All investigations and supporting records are fictional. Coordinates are near actual Coimbatore neighbourhoods and are illustrative. They identify no actual incident or premises.
 
 | Case | Handsets | Communication records | Location observations | Archived images |
 | --- | ---: | ---: | ---: | ---: |
 | CBR-26-014 · R.S. Puram Bank Robbery | 4 | 191 | 25 | 1 |
 | CBH-26-021 · Peelamedu Homicide Investigation | 3 | 172 | 19 | 1 |
 | CBN-26-033 · Singanallur Narcotics Network Inquiry | 3 | 172 | 20 | 2 |
+| CBD-26-041 · Ganapathy Handset Recovery | 2 | 154 | 12 | 0 |
 
 ## Walk through the investigations
 
 - **R.S. Puram**. Open **Relationships** to show cited matches across the four handsets. Run **Files & integrity → Verify hash**, then open the custody log for the intake handoff.
 - **Peelamedu**. Open **Timeline** and compare the meeting messages, call activity, and location evidence at about 20:26 IST on 15 November. In **Assistant**, ask what supports the meeting time and what remains uncertain.
 - **Singanallur**. Open **Geospatial Investigation → Frequently visited locations** and **Co-occurrences**. Open a photographic record and select **Preview archived image**. In **Communication Intelligence**, inspect the network, compare activity around 17:18 IST on 22 November, and inspect the reviewed anomaly. The report includes the reviewed finding and source records.
+- **Ganapathy**. In **Relationships**, compare this case with **Singanallur Narcotics Network Inquiry**. The connection map shows a single shared identifier. Open the missed-call record on the Ganapathy side and the supporting records on the Singanallur side. Compare Ganapathy with R.S. Puram to show the empty result.
 
 ## Start and re-create
 

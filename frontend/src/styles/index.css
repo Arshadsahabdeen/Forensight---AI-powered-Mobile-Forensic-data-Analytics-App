@@ -134,6 +134,46 @@ body {
 
 .timeline-highlight-event > :first-child { width: 100%; }
 
+.comparison-map {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  border-radius: 12px;
+  background: var(--workspace-canvas);
+}
+
+.comparison-map-center {
+  min-width: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.comparison-map[data-linked="true"]::before {
+  position: absolute;
+  inset-inline: 1rem;
+  top: 50%;
+  border-top: 1px solid #a19a9e;
+  content: '';
+}
+
+.comparison-map[data-basis="INFERRED"]::before {
+  border-style: dashed;
+  border-color: #a8442b;
+}
+
+@media (max-width: 639px) {
+  .comparison-map { grid-template-columns: minmax(0, 1fr); }
+  .comparison-map[data-linked="true"]::before {
+    inset: 1rem auto 1rem 50%;
+    border-top: 0;
+    border-left: 1px solid #a19a9e;
+  }
+  .comparison-map[data-basis="INFERRED"]::before { border-left-style: dashed; border-left-color: #a8442b; }
+}
+
 @layer components {
   .input {
     @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-600

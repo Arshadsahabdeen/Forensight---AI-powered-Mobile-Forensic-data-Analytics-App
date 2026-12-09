@@ -3,8 +3,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { Role } from '../types/auth';
-import type { TimelineEvent } from '../types/api';
+import type { CaseRelationshipComparison, TimelineEvent } from '../types/api';
 import { TimelineHighlights } from '../features/timeline/TimelineHighlights';
+import { ComparisonSummary } from '../features/relationships/ComparisonSummary';
 
 const authState = {
   user: null as null | { id: number; username: string; fullName: string; email: string; roles: Role[]; updatedAt: string },
@@ -53,6 +54,36 @@ it('shows highlight dates in the selected timezone and opens the source evidence
   expect(screen.getByText('20:30:00 UTC')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: /annex exhibit/i }));
   expect(openEvidence).toHaveBeenCalledWith(47);
+});
+
+it('opens supporting records from both cases and reports an empty comparison', async () => {
+  const user = userEvent.setup();
+  const openEvidence = vi.fn();
+  const comparison: CaseRelationshipComparison = {
+    first: { id: 4, caseNumber: 'CBD-26-041', title: 'Ganapathy Handset Recovery' },
+    second: { id: 3, caseNumber: 'CBN-26-033', title: 'Singanallur Narcotics Network Inquiry' },
+    firstRecords: 160, secondRecords: 190, exactSignals: 1, totalSignals: 1,
+    signals: [{
+      type: 'EXACT_IDENTIFIER', basis: 'VERIFIED_RECORD', label: '+12025550130',
+      explanation: 'The same identifier is recorded in both cases.',
+      firstEvidence: { count: 1, evidenceIds: [801] }, secondEvidence: { count: 2, evidenceIds: [601, 602] }
+    }]
+  };
+  const toggleGraph = vi.fn();
+  const view = render(<MemoryRouter>
+    <ComparisonSummary comparison={comparison} onOpenEvidence={openEvidence} showFullGraph={false} onToggleGraph={toggleGraph} />
+  </MemoryRouter>);
+  expect(screen.getByRole('group', { name: 'Cross-case connection map' })).toHaveTextContent('+12025550130');
+  await user.click(screen.getByRole('button', { name: 'Open evidence 801 from CBD-26-041' }));
+  await user.click(screen.getByRole('button', { name: 'Open evidence 601 from CBN-26-033' }));
+  expect(openEvidence.mock.calls).toEqual([[801], [601]]);
+  await user.click(screen.getByRole('button', { name: 'View full graph' }));
+  expect(toggleGraph).toHaveBeenCalledOnce();
+  view.rerender(<MemoryRouter>
+    <ComparisonSummary comparison={{ ...comparison, totalSignals: 0, exactSignals: 0, signals: [] }}
+      onOpenEvidence={openEvidence} showFullGraph={false} onToggleGraph={toggleGraph} />
+  </MemoryRouter>);
+  expect(screen.getByText(/no exact identifiers/i)).toBeInTheDocument();
 });
 
 function renderRoutes(path: string) {

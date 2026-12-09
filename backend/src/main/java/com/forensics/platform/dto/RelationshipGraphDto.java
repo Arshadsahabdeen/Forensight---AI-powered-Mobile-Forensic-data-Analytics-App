@@ -19,7 +19,8 @@ public record RelationshipGraphDto(
         List<Relationship> relationships,
         List<Rule> rules,
         String disclaimer,
-        boolean truncated
+        boolean truncated,
+        List<Comparison> comparisons
 ) {
 
     public record Entity(
@@ -50,4 +51,14 @@ public record RelationshipGraphDto(
     ) {}
 
     public record Rule(String code, String basis, String description) {}
+
+    public record CaseScope(Long id, String caseNumber, String title) {}
+
+    public record Comparison(CaseScope first, CaseScope second, long firstRecords, long secondRecords,
+                             int totalSignals, long exactSignals, List<ComparisonSignal> signals) {}
+
+    public record ComparisonSignal(String type, String label, String basis, String explanation,
+                                   CitationGroup firstEvidence, CitationGroup secondEvidence) {}
+
+    public record CitationGroup(int count, List<Long> evidenceIds) {}
 }

@@ -419,6 +419,37 @@ export interface CorrelationGraph {
   rules: { code: string; basis: string; description: string }[];
   disclaimer: string;
   truncated: boolean;
+  comparisons?: CaseRelationshipComparison[];
+}
+
+export interface ComparisonCase {
+  id: number;
+  caseNumber: string;
+  title: string;
+}
+
+export interface ComparisonEvidence {
+  count: number;
+  evidenceIds: number[];
+}
+
+export interface ComparisonSignal {
+  type: 'EXACT_IDENTIFIER' | 'POSSIBLE_IDENTITY' | 'CORROBORATED_COMMUNICATION';
+  label: string;
+  basis: GraphRelationship['basis'];
+  explanation: string;
+  firstEvidence: ComparisonEvidence;
+  secondEvidence: ComparisonEvidence;
+}
+
+export interface CaseRelationshipComparison {
+  first: ComparisonCase;
+  second: ComparisonCase;
+  firstRecords: number;
+  secondRecords: number;
+  totalSignals: number;
+  exactSignals: number;
+  signals: ComparisonSignal[];
 }
 
 // ---------- workspace

@@ -145,6 +145,12 @@ Choose a case and an optional comparison case on the **Relationships** page. The
 authorizes each case before reading any records. The API accepts up to nine comparison cases,
 with up to 2,500 records across the selected cases. The graph cites each supporting record.
 
+A comparison opens with a case-to-case connection map and a summary. A signal lists supporting
+records for each case. The summary groups exact identifiers and co-stored identifier pairs and
+reports matching communications within two minutes as inferred. A comparison with no qualifying
+signals shows an explicit empty result. Open **View full graph** to inspect the underlying entities
+and relationships, including within-case links and approximate matches.
+
 Full identifier matches are labelled separately from inferred matches. A possible identity
 link requires two exact identifiers together in matching contact or account records. Phone
 plus email scores 65 points. A service-scoped username plus email scores 40 points. Scores

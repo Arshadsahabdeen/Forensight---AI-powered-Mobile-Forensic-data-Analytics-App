@@ -1,4 +1,5 @@
 import { GitBranch } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Card } from '../../components/ui/Card';
 import { EmptyState, Skeleton } from '../../components/ui/Feedback';
@@ -9,6 +10,9 @@ import { WorkflowLinks } from '../investigation/common';
 
 export default function RelationshipsPage() {
   const { caseId, detail, select, search } = useSelectedCase();
+  const [params, setParams] = useSearchParams();
+  const requested = Number(params.get('compareCaseId'));
+  const comparison = Number.isSafeInteger(requested) && requested > 0 && requested !== caseId ? requested : undefined;
   return (
     <>
       <PageHeader title="Relationship explorer" description="People, identifiers, locations and devices connected by explainable rules, each backed by evidence records."
@@ -19,7 +23,13 @@ export default function RelationshipsPage() {
         <WorkflowLinks caseId={caseId} links={[
           { to: '/geospatial', label: 'Compare device locations' }, { to: '/communications', label: 'Analyze communication relationships' }
         ]} />
-        <RelationshipExplorer initialSearch={search} key={caseId} caseId={caseId} allowComparison devices={detail.data.devices} />
+        <RelationshipExplorer initialSearch={search} key={caseId} caseId={caseId} devices={detail.data.devices}
+          compareCaseId={comparison} onCompareCase={(next) => setParams((current) => {
+            const updated = new URLSearchParams(current);
+            if (next === undefined) updated.delete('compareCaseId');
+            else updated.set('compareCaseId', String(next));
+            return updated;
+          }, { replace: true })} />
       </div>}
       {caseId && detail.isError && <Card><EmptyState title="This case is not available" description="It may not exist or you may not have access." /></Card>}
     </>
