@@ -44,7 +44,7 @@ export function Topbar({ onMenu, collapsed, onCollapse }: {
   const alerts = notifications(dashboard.data);
 
   return (
-    <header className="no-print sticky top-0 z-30 flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-slate-200 bg-white px-2 py-2 sm:gap-x-3 sm:px-4 md:flex-nowrap lg:h-16 lg:px-5">
+    <header className="workspace-topbar no-print sticky top-0 z-30 flex flex-wrap items-center gap-x-1 gap-y-2 px-2 py-2 sm:gap-x-3 sm:px-4 md:flex-nowrap lg:h-16 lg:px-5">
       <IconButton label="Open navigation" onClick={onMenu} className="!w-7 lg:hidden"><Menu className="h-4 w-4" aria-hidden /></IconButton>
       <IconButton label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-controls="desktop-navigation"
         aria-expanded={!collapsed} onClick={onCollapse} className="hidden lg:inline-flex"><PanelLeft className="h-4 w-4" aria-hidden /></IconButton>
@@ -52,7 +52,7 @@ export function Topbar({ onMenu, collapsed, onCollapse }: {
         <Logo showTagline={false} />
       </Link>
       <WorkspaceSearch />
-      <div aria-label="Workspace actions" className="ml-auto flex shrink-0 items-center">
+      <div aria-label="Workspace actions" className="workspace-topbar-actions ml-auto flex shrink-0 items-center gap-0.5 rounded-full p-1">
         <Button variant="ghost" size="sm" className="!w-7 !px-0 sm:!w-auto sm:!px-2" aria-label="My investigation teams"
           title="My investigation teams" aria-haspopup="dialog" onClick={() => setPanel('teams')}>
           <Users className="h-4 w-4" aria-hidden /><span className="hidden xl:inline">Investigation workspace</span>

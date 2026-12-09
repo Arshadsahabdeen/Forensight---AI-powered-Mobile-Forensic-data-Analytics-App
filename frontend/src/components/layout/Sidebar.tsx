@@ -64,7 +64,7 @@ export function Sidebar({ open, onClose, collapsed = false }: { open: boolean; o
     return () => window.removeEventListener('keydown', close);
   }, [open, onClose]);
   const nav = (compact: boolean) => (
-    <nav aria-label="Main" className="flex-1 space-y-5 overflow-x-hidden overflow-y-auto px-3 py-5">
+    <nav aria-label="Main" className="flex-1 space-y-4 overflow-x-hidden overflow-y-auto px-2.5 py-4">
       {sections.map((section) => {
         const items = section.items.filter((item) => hasRole(item.roles));
         if (items.length === 0) return null;
@@ -80,13 +80,13 @@ export function Sidebar({ open, onClose, collapsed = false }: { open: boolean; o
                     title={compact ? label : undefined}
                     onClick={onClose}
                     className={({ isActive }) =>
-                      `flex items-center gap-2.5 overflow-hidden rounded-md px-2 py-1.5 text-sm transition-colors ${
-                        isActive ? 'bg-slate-200 font-semibold text-slate-950' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950'
+                      `workspace-nav-link flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm ${
+                        isActive ? 'bg-slate-950 font-semibold text-white' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950'
                       }`
                     }
                   >
                     <Icon className="h-4 w-4 shrink-0" aria-hidden />
-                    <span className={compact ? 'sr-only' : 'whitespace-nowrap'}>{label}</span>
+                    <span className="workspace-nav-label min-w-0 break-words leading-snug" data-collapsed={compact}>{label}</span>
                   </NavLink>
                 </li>
               ))}
@@ -99,13 +99,13 @@ export function Sidebar({ open, onClose, collapsed = false }: { open: boolean; o
 
   return (
     <>
-      <aside id="desktop-navigation" className={`workspace-sidebar no-print fixed bottom-0 left-0 top-16 z-20 hidden flex-col border-r border-slate-200 bg-slate-50 lg:flex ${collapsed ? 'w-16' : 'w-60'}`}>
+      <aside id="desktop-navigation" data-collapsed={collapsed} className={`workspace-sidebar no-print fixed bottom-4 left-3 top-[4.75rem] z-20 hidden flex-col lg:flex ${collapsed ? 'w-12' : 'w-[14.25rem]'}`}>
         {nav(collapsed)}
       </aside>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
           <div className="absolute inset-0 bg-slate-900/40" onClick={onClose} />
-          <aside className="absolute inset-y-0 left-0 flex w-64 flex-col bg-slate-50 shadow-overlay">
+          <aside className="workspace-drawer-left absolute inset-y-0 left-0 flex w-64 flex-col bg-white shadow-overlay">
             <div className="flex h-14 items-center justify-between border-b border-slate-200 px-4">
               <Logo />
               <button type="button" aria-label="Close navigation" onClick={onClose} className="rounded p-1 text-slate-500 hover:bg-slate-100">

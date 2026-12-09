@@ -61,7 +61,7 @@ export function WorkspaceSearch() {
     <div className="relative order-last min-w-0 basis-full md:order-none md:max-w-lg md:flex-1 md:basis-auto">
       <form role="search" onSubmit={submit} onKeyDown={(event) => { if (event.key === 'Escape') setShowMatches(false); }}>
         <label className="sr-only" htmlFor="workspace-search">{label}</label>
-        <input id="workspace-search" type="search" className="input h-9 !bg-slate-50 pr-10"
+        <input id="workspace-search" type="search" className="input workspace-search-input h-9 pr-10"
           value={value} placeholder={label} autoComplete="off"
           onFocus={() => setShowMatches(needsCase)}
           onChange={(event) => { setValue(event.target.value); setShowMatches(needsCase); }} />
@@ -70,7 +70,7 @@ export function WorkspaceSearch() {
         </button>
       </form>
       {needsCase && showMatches && term && (
-        <div className="absolute inset-x-0 top-full z-30 mt-1 rounded-lg border border-slate-200 bg-white p-1 shadow-overlay">
+        <div className="workspace-popover absolute inset-x-0 top-full z-30 mt-2 rounded-xl border border-slate-200 bg-white p-1 shadow-overlay">
           {matches.isError ? <p role="status" className="p-2 text-sm">Case search is unavailable. Try again.</p>
             : matches.isFetching || debounced !== term ? <p role="status" className="p-2 text-sm">Searching cases…</p>
             : matches.data?.items.length ? (

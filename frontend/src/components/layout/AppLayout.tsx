@@ -21,7 +21,7 @@ export function AppLayout() {
       </a>
       <Topbar onMenu={() => setNavOpen(true)} collapsed={collapsed} onCollapse={() => setCollapsed((value) => !value)} />
       <Sidebar open={navOpen} collapsed={collapsed} onClose={() => setNavOpen(false)} />
-      <div className={`workspace-content ${collapsed ? 'lg:pl-16' : 'lg:pl-60'}`}>
+      <div className={`workspace-content print:!pl-0 ${collapsed ? 'lg:pl-[3.75rem]' : 'lg:pl-60'}`}>
         {policy.data?.maintenanceMode && (
           <div role="status" className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-sm text-amber-900">
             Maintenance mode is on. {hasRole(['ADMIN']) ? 'Only administrators can make changes.' : 'Changes are temporarily disabled.'}

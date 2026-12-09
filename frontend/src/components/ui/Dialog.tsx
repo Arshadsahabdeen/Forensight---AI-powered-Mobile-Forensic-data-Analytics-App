@@ -59,9 +59,9 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   if (!open) return null;
   const width = { sm: 'max-w-md', md: 'max-w-lg', lg: 'max-w-3xl' }[size];
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="workspace-scrim fixed inset-0 z-50 flex items-end justify-center bg-slate-900/40 p-0 sm:items-center sm:p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabIndex={-1}
-        className={`flex max-h-[92vh] w-full ${width} flex-col rounded-t-2xl bg-white shadow-overlay sm:rounded-xl`}>
+        className={`workspace-modal flex max-h-[92vh] w-full ${width} flex-col overflow-hidden rounded-t-2xl bg-white shadow-overlay sm:rounded-2xl`}>
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-slate-50 px-4 py-4 sm:px-5">
           <div>
             <h2 id="dialog-title" className="text-base font-semibold text-slate-900">{title}</h2>
@@ -114,9 +114,9 @@ export function Drawer({ open, onClose, title, subtitle, children, actions, narr
   const panelRef = useModalBehaviour(open, onClose);
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-40 flex justify-end bg-slate-900/30" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="workspace-scrim fixed inset-0 z-40 flex justify-end bg-slate-900/30 sm:p-3" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabIndex={-1}
-        className={`flex h-full w-full flex-col bg-white shadow-overlay ${narrow ? 'max-w-sm' : 'max-w-2xl'}`}>
+        className={`workspace-drawer flex h-full w-full flex-col overflow-hidden bg-white shadow-overlay sm:rounded-2xl ${narrow ? 'max-w-sm' : 'max-w-2xl'}`}>
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 bg-slate-50 px-4 py-4 sm:px-5">
           <div className="min-w-0">
             <h2 id="drawer-title" className="break-words text-base font-semibold text-slate-950">{title}</h2>

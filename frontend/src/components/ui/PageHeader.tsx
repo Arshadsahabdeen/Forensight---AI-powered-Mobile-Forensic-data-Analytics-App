@@ -10,7 +10,7 @@ export function PageHeader({ title, description, actions, back, meta }: {
   meta?: ReactNode;
 }) {
   return (
-    <header className="mb-5 border-b border-slate-200 pb-4 sm:mb-6 sm:pb-5">
+    <header className="page-heading mb-5 sm:mb-6">
       {back && (
         <Link to={back.to} className="mb-2 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
           <ChevronLeft className="h-4 w-4" aria-hidden />
@@ -19,7 +19,7 @@ export function PageHeader({ title, description, actions, back, meta }: {
       )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="break-words text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">{title}</h1>
+          <h1 className="break-words text-2xl font-semibold tracking-tight text-slate-950 sm:text-4xl">{title}</h1>
           {description && <p className="mt-1 max-w-3xl text-sm leading-relaxed text-slate-600">{description}</p>}
           {meta && <div className="mt-2 flex flex-wrap items-center gap-2">{meta}</div>}
         </div>

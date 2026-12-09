@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, FileCheck2, GitBranch, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { friendlyError } from '../../services/errors';
 import { SESSION_NOTICE_KEY } from '../../services/api';
@@ -56,8 +56,8 @@ export function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-dvh grid-rows-[auto_1fr] bg-white lg:grid-cols-[minmax(360px,2fr)_3fr] lg:grid-rows-1">
-      <aside className="flex flex-col border-b border-slate-200 bg-slate-100 px-6 py-6 sm:px-10 lg:border-b-0 lg:border-r lg:px-12 lg:py-10 xl:px-16">
+    <main className="login-layout mx-auto grid min-h-dvh max-w-[1440px] items-center gap-5 px-4 py-5 sm:px-8 lg:grid-cols-[1.2fr_1fr] lg:gap-10 lg:p-8">
+      <aside className="login-intro flex flex-col px-5 py-6 sm:px-8 lg:min-h-[min(720px,calc(100dvh-4rem))] lg:p-10 xl:p-12">
         <Logo />
         <div className="mt-7 max-w-md lg:my-auto lg:py-16">
           <h2 className="text-balance text-xl font-semibold leading-tight tracking-tight text-slate-950 lg:text-4xl">
@@ -66,17 +66,17 @@ export function LoginPage() {
           <p className="mt-2 max-w-sm text-sm leading-relaxed text-slate-600 lg:mt-4 lg:text-base">
             Manage evidence, trace its chain of custody, and connect records across devices.
           </p>
-          <ul className="mt-8 hidden divide-y divide-slate-200 border-y border-slate-200 text-sm font-medium text-slate-800 lg:block">
-            <li className="py-3">Verify original evidence files</li>
-            <li className="py-3">Compare devices and cases</li>
-            <li className="py-3">Turn findings into reviewable reports</li>
+          <ul className="mt-8 hidden space-y-2 text-sm font-medium text-slate-800 lg:block">
+            <li className="login-capability"><ShieldCheck aria-hidden />Verify original evidence files</li>
+            <li className="login-capability"><GitBranch aria-hidden />Compare devices and cases</li>
+            <li className="login-capability"><FileCheck2 aria-hidden />Turn findings into reviewable reports</li>
           </ul>
         </div>
         <p className="hidden text-xs text-slate-600 lg:block">For authorized investigation staff. Sign-in activity is audited.</p>
       </aside>
 
-      <section aria-labelledby="sign-in-heading" className="flex items-start justify-center px-6 py-10 sm:px-10 lg:items-center lg:py-16">
-        <div className="w-full max-w-sm">
+      <section aria-labelledby="sign-in-heading" className="flex justify-center">
+        <div className="surface-card login-form w-full max-w-lg px-5 py-7 sm:p-9 lg:p-10">
           <h1 id="sign-in-heading" className="text-3xl font-semibold tracking-tight text-slate-950">Sign in</h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">Use your Forensight account to open your workspace.</p>
 
