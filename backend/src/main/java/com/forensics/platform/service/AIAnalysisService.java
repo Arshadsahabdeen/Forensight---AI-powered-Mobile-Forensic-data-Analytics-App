@@ -6,6 +6,7 @@ import com.forensics.platform.dto.AIAnalysisResponse;
 import com.forensics.platform.dto.AIAnalysisResponse.Citation;
 import com.forensics.platform.dto.AIAnalysisResponse.EntityMention;
 import com.forensics.platform.dto.AIAnalysisResponse.Statement;
+import com.forensics.platform.dto.CaseAnalysisResponse;
 import com.forensics.platform.entity.Evidence;
 import com.forensics.platform.repository.EvidenceRepository;
 import org.slf4j.Logger;
@@ -52,6 +53,12 @@ public class AIAnalysisService {
 
     private static final Pattern BRACKET_CITATION = Pattern.compile("\\[(\\d{1,12})]");
 
+    private static final Pattern RECORD_ID = Pattern.compile(
+            "\\b(?:evidence(?:\\s+(?:item|record))?|record|artifact)\\s+(?:(?:id|number|no\\.)\\s*)?[:#]?\\s*([0-9]{1,18})\\b"
+                    + "|(?<![\\w#])#([0-9]{1,18})\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    private final CaseAnalysisService caseAnalysis;
     private final EvidenceRepository evidenceRepository;
     private final CaseAccessService caseAccessService;
     private final AuditService auditService;
@@ -62,11 +69,12 @@ public class AIAnalysisService {
     private final int defaultMaxRecords;
 
     public AIAnalysisService(EvidenceRepository evidenceRepository, CaseAccessService caseAccessService, AuditService auditService,
-                             ObjectMapper objectMapper,
+                             ObjectMapper objectMapper, CaseAnalysisService caseAnalysis,
                              @Value("${app.ai.service-url:http://localhost:8000}") String serviceUrl,
                              @Value("${app.ai.timeout-seconds:60}") long timeoutSeconds,
                              @Value("${app.ai.max-records:150}") int defaultMaxRecords) {
         this.evidenceRepository = evidenceRepository;
+        this.caseAnalysis = caseAnalysis;
         this.caseAccessService = caseAccessService;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
@@ -86,6 +94,14 @@ public class AIAnalysisService {
         }
         int maxRecords = request.maxRecords() == null ? defaultMaxRecords : request.maxRecords();
 
+        var sections = request.task() == AIAnalysisResponse.Task.ASK && request.deviceId() == null
+                ? overviewSections(question) : List.<String>of();
+        if (!sections.isEmpty()) {
+            var response = answerFromOverview(caseAnalysis.analyze(caseId, authentication), sections);
+            auditQuery(caseId, question, response, authentication);
+            return response;
+        }
+
         List<Evidence> all = evidenceRepository.findAllForCase(caseId).stream()
                 .filter(e -> request.deviceId() == null || Objects.equals(e.getDevice().getId(), request.deviceId()))
                 .toList();
@@ -103,11 +119,71 @@ public class AIAnalysisService {
             response = callAiService(request.task(), question, selected, all.size());
         }
 
+        auditQuery(caseId, question, response, authentication);
+        return response;
+    }
+
+    private void auditQuery(long caseId, String question, AIAnalysisResponse response, Authentication authentication) {
         auditService.record(new AuditService.Entry(null, authentication.getName(), "AI_ASSISTANT_QUERY",
-                "Assistant task " + request.task() + " using engine '" + response.engine() + "' over " + response.evidenceConsidered()
+                "Assistant task " + response.task() + " using engine '" + response.engine() + "' over " + response.evidenceConsidered()
                         + " record(s); status " + response.status() + "; question length " + question.length() + " chars",
                 true, caseId, "CASE", String.valueOf(caseId), null));
-        return response;
+    }
+
+    static List<String> overviewSections(String question) {
+        if (RECORD_ID.matcher(question).find()) return List.of();
+        String normalized = question.toLowerCase(Locale.ROOT).strip().replaceAll("[?.!]+$", "");
+        if (normalized.matches(".*(?:other cases?|cross[- ]case|cases? (?:linked|related|connected)).*")) {
+            return List.of("related-cases");
+        }
+        if (normalized.matches("(?:who|which (?:person|individual))\\b.*\\b(?:victim|criminal|offender|culprit|perpetrator|guilty)\\b.*")
+                || normalized.matches("(?:is|was)\\b.*\\bguilty\\b.*")) {
+            return List.of("reviewed-findings", "participants", "artifacts");
+        }
+        return switch (normalized) {
+            case "what happened", "what happened in this case", "what might have happened", "analyze this case",
+                 "summarize this case", "give me a case summary" ->
+                    List.of("timing", "locations", "relationships", "reviewed-findings");
+            case "what is the evidence time window and timeline", "when did the event happen", "when did it happen",
+                 "when might it have happened", "when did the crime happen", "what is the timeline" -> List.of("timing");
+            case "who appears in the case records", "who is involved", "who was involved", "who are involved",
+                 "who are the people involved" -> List.of("participants", "reviewed-findings");
+            case "what locations appear in the evidence", "where did it happen", "where did the event happen",
+                 "where might it have happened", "where did the crime happen" -> List.of("locations", "timing");
+            case "which artifacts are most relevant", "what evidence do we have", "what are the most important artifacts" ->
+                    List.of("artifacts", "coverage");
+            case "what relationships or causal links does the evidence support", "how are they related",
+                 "how is the evidence related", "how are the records related" -> List.of("relationships", "related-cases");
+            default -> List.of();
+        };
+    }
+
+    private static AIAnalysisResponse answerFromOverview(CaseAnalysisResponse overview, List<String> sectionIds) {
+        List<Statement> statements = new ArrayList<>();
+        List<String> answer = new ArrayList<>();
+        for (String id : sectionIds) {
+            var section = overview.sections().stream().filter(entry -> entry.id().equals(id)).findFirst().orElseThrow();
+            if (section.items().isEmpty()) {
+                answer.add(id.equals("related-cases")
+                        ? "No exact identifier link to another accessible case appeared in the inspected records."
+                        : section.title() + ": insufficient supporting observations in the selected case.");
+                continue;
+            }
+            answer.add(section.title() + ": " + section.items().stream().limit(3)
+                    .map(item -> item.title() + " — " + item.detail())
+                    .collect(Collectors.joining(" ")));
+            section.items().stream().filter(item -> !item.evidenceIds().isEmpty()).limit(6).forEach(item ->
+                    statements.add(new Statement(item.title() + ". " + item.detail(),
+                            item.title().startsWith("Potential") || item.title().startsWith("Candidate")
+                                    ? "INFERENCE" : "RECORD_FACT", item.evidenceIds())));
+        }
+        if (sectionIds.contains("reviewed-findings")) {
+            answer.add("The available records and reviewed findings require independent corroboration before assigning an investigative role.");
+        }
+        return new AIAnalysisResponse("ASK", "local-case-analysis", null,
+                overview.evidenceCount() == 0 ? "NO_EVIDENCE" : "COMPLETED",
+                String.join("\n\n", answer), false, List.copyOf(statements), List.of(), List.of(), overview.limitations(),
+                DISCLAIMER, overview.evidenceCount(), overview.evidenceCount(), 0, overview.generatedAt());
     }
 
     public AIAnalysisResponse.Status status() {
@@ -139,6 +215,12 @@ public class AIAnalysisService {
      * (and normalized phone matches); without one, the most recent records are used.
      */
     static List<Evidence> select(List<Evidence> all, String question, AIAnalysisResponse.Task task, int maxRecords) {
+        if (task == AIAnalysisResponse.Task.ASK) {
+            Matcher matcher = RECORD_ID.matcher(question);
+            Set<Long> ids = new LinkedHashSet<>();
+            while (matcher.find()) ids.add(Long.parseLong(matcher.group(1) == null ? matcher.group(2) : matcher.group(1)));
+            if (!ids.isEmpty()) return all.stream().filter(row -> ids.contains(row.getId())).limit(maxRecords).toList();
+        }
         List<String> terms = terms(question);
         List<String> phoneKeys = Arrays.stream(question.split("[\\s,;]+"))
                 .map(CorrelationEngine::phoneKey).filter(Objects::nonNull).distinct().toList();
@@ -189,7 +271,10 @@ public class AIAnalysisService {
     private static int score(Evidence e, List<String> terms, List<String> phoneKeys) {
         int score = 0;
         String primary = join(e.getContent(), e.getTitle()).toLowerCase(Locale.ROOT);
-        String secondary = join(e.getSource(), e.getTarget(), e.getPhoneNumber(), e.getContactName(), e.getLocation(), e.getArtifactType())
+        String secondary = join(e.getSource(), e.getTarget(), e.getPhoneNumber(), e.getContactName(),
+                e.getLocation(), e.getArtifactType(), e.getApplicationSource(), e.getFileName(),
+                e.getDevice() == null ? null : e.getDevice().getDeviceName(), e.getOriginalTimestamp(),
+                e.getEventTime() == null ? null : e.getEventTime().toString())
                 .toLowerCase(Locale.ROOT);
         for (String term : terms) {
             if (primary.contains(term)) {
@@ -351,6 +436,22 @@ public class AIAnalysisService {
     private static Map<String, Object> toPayload(Evidence e) {
         Map<String, Object> record = new LinkedHashMap<>();
         record.put("id", e.getId());
+        record.put("originalTimestamp", e.getOriginalTimestamp());
+        record.put("originalTimezone", e.getOriginalTimezone());
+        record.put("latitude", e.getLatitude());
+        record.put("longitude", e.getLongitude());
+        record.put("locationSource", e.getLocationSource());
+        record.put("locationAccuracyMeters", e.getLocationAccuracyMeters());
+        record.put("locationEventTime", e.getLocationEventTime() == null ? null : e.getLocationEventTime().toString());
+        record.put("locationTimestampStatus", e.getLocationTimestampStatus() == null ? null : e.getLocationTimestampStatus().name());
+        record.put("locationOriginalTimestamp", e.getLocationOriginalTimestamp());
+        record.put("locationOriginalTimezone", e.getLocationOriginalTimezone());
+        record.put("applicationSource", e.getApplicationSource());
+        record.put("communicationDirection", e.getCommunicationDirection());
+        record.put("callDurationSeconds", e.getCallDurationSeconds());
+        record.put("communicationGroup", e.getCommunicationGroup());
+        record.put("fileName", e.getFileName());
+        record.put("sourceRecordRef", e.getSourceRecordRef());
         record.put("type", EvidenceCategories.normalizeType(e.getArtifactType()));
         record.put("category", EvidenceCategories.resolve(e.getArtifactType()).name());
         record.put("time", e.getEventTime() == null ? null : e.getEventTime().toString());

@@ -15,8 +15,9 @@ def describe_config(settings: Settings) -> ConfigResponse:
         message = ("An API key is configured but AI_ALLOW_EXTERNAL_PROCESSING is false, so evidence stays local and the "
                    "extractive engine is used.")
     else:
-        message = ("No generative model is configured. The local extractive engine (keyword retrieval, counting and "
-                   "pattern extraction) is used. Set ANTHROPIC_API_KEY and AI_ALLOW_EXTERNAL_PROCESSING=true to enable it.")
+        message = ("No generative model is configured. The local extractive engine answers from supplied evidence fields "
+                   "and quotes. It also supports keyword retrieval, counting and "
+                   "pattern extraction. Set ANTHROPIC_API_KEY and AI_ALLOW_EXTERNAL_PROCESSING=true to enable generative analysis.")
     return ConfigResponse(engine="extractive", provider=None, model=None, llmConfigured=settings.llm_configured,
                           externalProcessingAllowed=settings.ai_allow_external_processing, message=message)
 

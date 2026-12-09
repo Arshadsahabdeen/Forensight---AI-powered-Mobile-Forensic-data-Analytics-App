@@ -37,9 +37,16 @@ def phone_key(value: str | None) -> str | None:
     return digits[-10:] if len(digits) > 10 else digits
 
 
-def record_text(record: EvidenceRecord) -> str:
+def record_text(record: EvidenceRecord, *, include_metadata: bool = False) -> str:
     parts = [record.type, record.title, record.content, record.source, record.target, record.phoneNumber,
              record.contactName, record.location]
+    if include_metadata:
+        parts.extend(((record.type or "").replace("_", " "), record.category, record.fileName, record.sourceRecordRef,
+                      record.applicationSource, record.communicationGroup, record.device, record.originalTimestamp,
+                      record.locationSource, record.locationOriginalTimestamp))
+        for timestamp in (record.time, record.locationEventTime):
+            if timestamp:
+                parts.extend((timestamp, timestamp.partition("T")[0]))
     return " ".join(p for p in parts if p)
 
 

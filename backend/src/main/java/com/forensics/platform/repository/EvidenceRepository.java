@@ -47,6 +47,27 @@ public interface EvidenceRepository
             """)
     List<Evidence> findAllForCase(@Param("caseId") Long caseId);
 
+    interface AssistantIdentifierRow {
+        Long getEvidenceId();
+        Long getCaseId();
+        String getCaseNumber();
+        String getCaseTitle();
+        String getSource();
+        String getTarget();
+        String getPhoneNumber();
+    }
+
+    @Query("""
+            select e.id as evidenceId, c.id as caseId, c.caseNumber as caseNumber, c.title as caseTitle,
+                   e.source as source, e.target as target, e.phoneNumber as phoneNumber
+            from Evidence e join e.device d join d.investigationCase c
+            where c.id <> :caseId and (:unrestricted = true or c.id in :visible)
+                  and (e.source is not null or e.target is not null or e.phoneNumber is not null)
+            order by e.id desc
+            """)
+    List<AssistantIdentifierRow> findAssistantComparisonRows(@Param("caseId") long caseId,
+            @Param("unrestricted") boolean unrestricted, @Param("visible") Collection<Long> visible, Pageable pageable);
+
     long countByDeviceId(Long deviceId);
 
     long countByDeviceIdAndEventTimeIsNotNull(Long deviceId);

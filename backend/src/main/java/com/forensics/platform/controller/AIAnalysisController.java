@@ -1,7 +1,9 @@
 package com.forensics.platform.controller;
 
 import com.forensics.platform.dto.AIAnalysisResponse;
+import com.forensics.platform.dto.CaseAnalysisResponse;
 import com.forensics.platform.service.AIAnalysisService;
+import com.forensics.platform.service.CaseAnalysisService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
@@ -16,8 +18,18 @@ public class AIAnalysisController {
 
     private final AIAnalysisService aiAnalysisService;
 
-    public AIAnalysisController(AIAnalysisService aiAnalysisService) {
+    private final CaseAnalysisService caseAnalysis;
+
+    public AIAnalysisController(AIAnalysisService aiAnalysisService, CaseAnalysisService caseAnalysis) {
         this.aiAnalysisService = aiAnalysisService;
+        this.caseAnalysis = caseAnalysis;
+    }
+
+    @Operation(summary = "Build a local investigation briefing using the selected case and authorized comparison cases")
+    @GetMapping("/cases/{caseId}/assistant/analysis")
+    @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
+    public CaseAnalysisResponse analyze(@PathVariable Long caseId, Authentication authentication) {
+        return caseAnalysis.analyze(caseId, authentication);
     }
 
     @Operation(summary = "Evidence-grounded search, summary, entity extraction or question answering for a case")

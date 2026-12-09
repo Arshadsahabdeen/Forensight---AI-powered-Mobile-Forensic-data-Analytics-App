@@ -9,6 +9,7 @@ import re
 from collections import Counter, defaultdict
 
 from app.schemas.assist import AssistRequest, AssistResponse, Citation, EntityMention, EvidenceRecord, Statement
+from app.services import question_answering
 from app.services.text import describe, phone_key, record_text, tokens
 
 MAX_CITED_PER_STATEMENT = 50
@@ -19,11 +20,13 @@ _URL = re.compile(r"https?://[^\s\"'<>]+")
 _PHONE_IN_TEXT = re.compile(r"\+?\d[\d\s\-().]{6,18}\d")
 
 
-def bm25_rank(records: list[EvidenceRecord], query_terms: list[str]) -> list[tuple[EvidenceRecord, float, list[str]]]:
+def bm25_rank(
+    records: list[EvidenceRecord], query_terms: list[str], *, include_metadata: bool = False,
+) -> list[tuple[EvidenceRecord, float, list[str]]]:
     """BM25 over record text; returns (record, score, matched terms) for records with score > 0."""
     if not query_terms or not records:
         return []
-    docs = [tokens(record_text(r)) for r in records]
+    docs = [tokens(record_text(r, include_metadata=include_metadata)) for r in records]
     avg_len = sum(len(d) for d in docs) / len(docs) or 1.0
     doc_freq = Counter(term for d in docs for term in set(d))
     n = len(docs)
@@ -51,6 +54,25 @@ def bm25_rank(records: list[EvidenceRecord], query_terms: list[str]) -> list[tup
             ranked.append((record, score, matched))
     ranked.sort(key=lambda item: (-item[1], item[0].id))
     return ranked
+
+
+def _rank_question_records(records: list[EvidenceRecord], terms: list[str]) -> list[EvidenceRecord]:
+    ranked = bm25_rank(records, terms, include_metadata=True)
+    # A type or application match alone cannot answer a question about a named topic.
+    context = {
+        term
+        for record in records
+        for value in (record.type, (record.type or "").replace("_", " "), record.applicationSource, record.category)
+        for term in tokens(value)
+    }
+    topic = set(terms) - context
+    if not topic:
+        return [record for record, _, _ in ranked]
+    topic_phones = {key for term in topic if (key := phone_key(term))}
+    return [
+        record for record, _, matched in ranked
+        if topic.intersection(matched) or topic_phones.intersection(phone_key(term) for term in matched)
+    ]
 
 
 def extract_entities(records: list[EvidenceRecord]) -> list[EntityMention]:
@@ -133,14 +155,27 @@ def run(request: AssistRequest, note: str | None = None) -> AssistResponse:
     if note:
         limitations.insert(0, note)
 
-    if request.task in ("search", "ask"):
+    if request.task == "ask":
+        records_by_id = {record.id: record for record in records}
+        record_ids = question_answering.referenced_ids(request.question)
+        terms = question_answering.topic_terms(request.question)
+        if record_ids:
+            matched = [records_by_id[record_id] for record_id in record_ids if record_id in records_by_id]
+        elif terms:
+            matched = _rank_question_records(list(records_by_id.values()), terms)
+        elif request.question.strip() and len(records_by_id) == 1:
+            matched = list(records_by_id.values())
+        else:
+            matched = []
+        missing = [record_id for record_id in record_ids if record_id not in records_by_id]
+        return question_answering.answer_question(request.question, matched, terms, limitations, missing)
+
+    if request.task == "search":
         ranked = bm25_rank(records, terms)[:TOP_RESULTS]
         if not ranked:
             return AssistResponse(engine="extractive", task=request.task, answer="No supplied records match the query terms.",
                                   limitations=limitations)
-        prefix = ("No generative model is enabled, so the question is not answered directly. "
-                  if request.task == "ask" else "")
-        answer = (f"{prefix}{len(ranked)} record(s) match the query terms "
+        answer = (f"{len(ranked)} record(s) match the query terms "
                   f"({', '.join(dict.fromkeys(terms))}); the most relevant are cited below for review.")
         return AssistResponse(
             engine="extractive", task=request.task, answer=answer,

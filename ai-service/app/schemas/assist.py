@@ -22,6 +22,22 @@ class EvidenceRecord(BaseModel):
     contactName: str | None = None
     location: str | None = None
     device: str | None = None
+    originalTimestamp: str | None = None
+    originalTimezone: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    locationSource: str | None = None
+    locationAccuracyMeters: float | None = None
+    locationEventTime: str | None = None
+    locationTimestampStatus: str | None = None
+    locationOriginalTimestamp: str | None = None
+    locationOriginalTimezone: str | None = None
+    applicationSource: str | None = None
+    communicationDirection: str | None = None
+    callDurationSeconds: int | None = None
+    communicationGroup: str | None = None
+    fileName: str | None = None
+    sourceRecordRef: str | None = None
 
 
 class AssistRequest(BaseModel):

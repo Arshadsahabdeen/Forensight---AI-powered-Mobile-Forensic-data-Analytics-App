@@ -1,29 +1,39 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Bot, FilePlus2, Sparkles } from 'lucide-react';
-import { askAssistant, getAssistantStatus } from '../../services/forensics';
+import { FilePlus2, Sparkles } from 'lucide-react';
+import { askAssistant, getAssistantStatus, getCaseAnalysis } from '../../services/forensics';
 import { friendlyError } from '../../services/errors';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { Field, Select, Textarea } from '../../components/ui/Input';
-import { Alert, EmptyState, Skeleton } from '../../components/ui/Feedback';
+import { Alert, Skeleton } from '../../components/ui/Feedback';
 import { Badge, StatusBadge } from '../../components/ui/Badge';
 import { formatUtc, humanize } from '../../lib/format';
 import { EvidenceDrawer } from '../evidence/EvidenceDrawer';
 import { FindingDialog } from '../workspace/FindingDialog';
+import { AnalysisOverview, AnalysisSections } from './AnalysisBriefing';
 import type { AssistantResponse, AssistantTask, CaseDetail } from '../../types/api';
 
 const TASKS: { value: AssistantTask; label: string; hint: string; needsQuestion: boolean }[] = [
+  { value: 'ASK', label: 'Ask a question', hint: 'Get an answer grounded in the case evidence, with citations.', needsQuestion: true },
   { value: 'SEARCH', label: 'Search evidence', hint: 'Find records relevant to a description, number or name.', needsQuestion: true },
-  { value: 'ASK', label: 'Ask a question', hint: 'Answer only from matching records, with citations.', needsQuestion: true },
   { value: 'SUMMARIZE', label: 'Summarize', hint: 'Counts, time span, frequent identifiers and data gaps.', needsQuestion: false },
   { value: 'ENTITIES', label: 'Extract entities', hint: 'Phone numbers, accounts, names, places and links.', needsQuestion: false }
+];
+
+const SUGGESTED_QUESTIONS = [
+  { label: 'Timeline', question: 'What is the evidence time window and timeline?' },
+  { label: 'Participants', question: 'Who appears in the case records?' },
+  { label: 'Locations', question: 'What locations appear in the evidence?' },
+  { label: 'Artifacts', question: 'Which artifacts are most relevant?' },
+  { label: 'Related cases', question: 'Are any other cases linked by the evidence?' },
+  { label: 'Relationships', question: 'What relationships or causal links does the evidence support?' }
 ];
 
 const KIND_LABEL: Record<string, string> = { RECORD_FACT: 'Record', AGGREGATE: 'Aggregate', INFERENCE: 'Inference — verify' };
 
 export function AssistantPanel({ caseId, canCreateFindings, devices, initialSearch = '' }: { caseId: number; canCreateFindings: boolean; initialSearch?: string; devices: Pick<CaseDetail['devices'][number], 'id' | 'deviceName'>[] }) {
-  const [task, setTask] = useState<AssistantTask>('SEARCH');
+  const [task, setTask] = useState<AssistantTask>(initialSearch ? 'SEARCH' : 'ASK');
   const [question, setQuestion] = useState(initialSearch);
   useEffect(() => {
     setQuestion(initialSearch);
@@ -34,11 +44,14 @@ export function AssistantPanel({ caseId, canCreateFindings, devices, initialSear
   const [evidenceId, setEvidenceId] = useState<number | null>(null);
   const [findingFrom, setFindingFrom] = useState<{ title: string; description: string; ids: number[] } | null>(null);
   const status = useQuery({ queryKey: ['assistant-status'], queryFn: getAssistantStatus, staleTime: 60_000 });
+  const analysis = useQuery({
+    queryKey: ['case', caseId, 'assistant-analysis'],
+    queryFn: ({ signal }) => getCaseAnalysis(caseId, signal)
+  });
   const definition = TASKS.find((item) => item.value === task)!;
 
   const run = useMutation({
-    mutationFn: () => askAssistant(caseId, { task, question: question.trim() || undefined, deviceId: deviceId ? Number(deviceId) : undefined }),
-    onError: (err) => setError(friendlyError(err))
+    mutationFn: () => askAssistant(caseId, { task, question: question.trim() || undefined, deviceId: deviceId ? Number(deviceId) : undefined })
   });
 
   function submit(event: FormEvent) {
@@ -54,61 +67,76 @@ export function AssistantPanel({ caseId, canCreateFindings, devices, initialSear
   const result = run.data;
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[380px_1fr]">
-      <div className="space-y-4">
-        <Card>
-          <CardHeader title="Evidence assistant" description="Works only from this case's records and cites them." />
-          <CardBody>
-            <form onSubmit={submit} className="space-y-4" noValidate>
-              <Field label="Task" hint={definition.hint}>
-                {(props) => (
-                  <Select {...props} value={task} onChange={(event) => { setTask(event.target.value as AssistantTask); setError(''); }}>
-                    {TASKS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-                  </Select>
+    <div className="space-y-4">
+      <AnalysisOverview analysis={analysis.data} error={analysis.isError ? friendlyError(analysis.error) : undefined}
+        isFetching={analysis.isFetching} onRefresh={() => void analysis.refetch()} />
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
+        <div className="space-y-4">
+          <Card>
+            <CardHeader title="Ask about this case" />
+            <CardBody>
+              <form onSubmit={submit} className="space-y-4" noValidate>
+                <Field label="Task" hint={definition.hint}>
+                  {(props) => (
+                    <Select {...props} value={task} onChange={(event) => { setTask(event.target.value as AssistantTask); setError(''); }}>
+                      {TASKS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                    </Select>
+                  )}
+                </Field>
+                <Field label={definition.needsQuestion ? 'Question or search text' : 'Focus (optional)'} error={error || undefined}>
+                  {(props) => (
+                    <Textarea {...props} rows={3} maxLength={1000} value={question} onChange={(event) => { setQuestion(event.target.value); setError(''); }}
+                      placeholder={task === 'ASK' ? 'e.g. When was the pickup arranged and by which number?' : 'e.g. north gate, +91 98450 11223'} />
+                  )}
+                </Field>
+                {task === 'ASK' && (
+                  <div role="group" aria-label="Suggested questions" className="flex flex-wrap gap-1.5">
+                    {SUGGESTED_QUESTIONS.map((suggestion) => (
+                      <Button key={suggestion.label} size="sm" variant="secondary" title={suggestion.question}
+                        onClick={() => { setQuestion(suggestion.question); setError(''); }}>
+                        {suggestion.label}
+                      </Button>
+                    ))}
+                  </div>
                 )}
-              </Field>
-              <Field label={definition.needsQuestion ? 'Question or search text' : 'Focus (optional)'} error={error || undefined}>
-                {(props) => (
-                  <Textarea {...props} rows={3} maxLength={1000} value={question} onChange={(event) => setQuestion(event.target.value)}
-                    placeholder={task === 'ASK' ? 'e.g. When was the pickup arranged and by which number?' : 'e.g. north gate, +91 98450 11223'} />
-                )}
-              </Field>
-              <Field label="Device">
-                {(props) => (
-                  <Select {...props} value={deviceId} onChange={(event) => setDeviceId(event.target.value)}>
-                    <option value="">All devices in the case</option>
-                    {devices.map((device) => <option key={device.id} value={device.id}>{device.deviceName}</option>)}
-                  </Select>
-                )}
-              </Field>
-              <Button type="submit" className="w-full" loading={run.isPending} icon={<Sparkles className="h-4 w-4" />}>Run</Button>
-            </form>
-          </CardBody>
-        </Card>
-        <Card>
-          <CardHeader title="Engine status" />
-          <CardBody className="space-y-2 text-sm">
-            {status.isLoading && <Skeleton className="h-12" />}
-            {status.data && (
-              <>
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge value={status.data.reachable ? 'SUCCEEDED' : 'FAILED'} label={status.data.reachable ? 'AI service reachable' : 'AI service unreachable'} />
-                  <Badge tone={status.data.engine === 'llm' ? 'brand' : 'neutral'}>{status.data.engine === 'llm' ? `Generative (${status.data.model})` : humanize(status.data.engine)}</Badge>
-                </div>
-                <p className="text-xs text-slate-600">{status.data.message}</p>
-                {status.data.engine === 'llm' && <p className="text-xs text-amber-800">Selected evidence records are sent to the configured external model provider.</p>}
-              </>
-            )}
-          </CardBody>
-        </Card>
-      </div>
+                <Field label="Device">
+                  {(props) => (
+                    <Select {...props} value={deviceId} onChange={(event) => setDeviceId(event.target.value)}>
+                      <option value="">All devices in the case</option>
+                      {devices.map((device) => <option key={device.id} value={device.id}>{device.deviceName}</option>)}
+                    </Select>
+                  )}
+                </Field>
+                <Button type="submit" className="w-full" loading={run.isPending} icon={<Sparkles className="h-4 w-4" aria-hidden />}>
+                  {task === 'ASK' ? 'Ask question' : 'Run task'}
+                </Button>
+                {run.isError && <Alert tone="danger" title="Could not complete this task">{friendlyError(run.error)}</Alert>}
+              </form>
+            </CardBody>
+          </Card>
+          <Card>
+            <CardHeader title="Engine status" />
+            <CardBody className="space-y-2 text-sm">
+              {status.isLoading && <Skeleton className="h-12" />}
+              {status.data && (
+                <>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge value={status.data.reachable ? 'SUCCEEDED' : 'FAILED'} label={status.data.reachable ? 'AI service reachable' : 'AI service unreachable'} />
+                    <Badge tone={status.data.engine === 'llm' ? 'brand' : 'neutral'}>{status.data.engine === 'llm' ? `Generative (${status.data.model})` : humanize(status.data.engine)}</Badge>
+                  </div>
+                  <p className="text-xs text-slate-600">{status.data.message}</p>
+                  {status.data.engine === 'llm' && <p className="text-xs text-amber-800">Selected evidence records are sent to the configured external model provider.</p>}
+                </>
+              )}
+            </CardBody>
+          </Card>
+        </div>
 
-      <div className="space-y-4">
-        {!result && !run.isPending && (
-          <Card><EmptyState icon={<Bot className="h-6 w-6" />} title="No results yet" description="Choose a task and run it. Every statement links to the records it is based on." /></Card>
-        )}
-        {run.isPending && <Card><CardBody><Skeleton className="mb-3 h-5 w-1/3" /><Skeleton className="h-24" /></CardBody></Card>}
-        {result && <AssistantResult result={result} canCreateFindings={canCreateFindings} onOpenEvidence={setEvidenceId} onCreateFinding={setFindingFrom} />}
+        <div className="min-w-0 space-y-4">
+          {run.isPending && <Card><CardBody><p role="status" className="mb-2 text-sm text-slate-600">Reviewing case evidence…</p><Skeleton className="h-24" /></CardBody></Card>}
+          {result && <AssistantResult result={result} canCreateFindings={canCreateFindings} onOpenEvidence={setEvidenceId} onCreateFinding={setFindingFrom} />}
+          {analysis.data && <AnalysisSections analysis={analysis.data} onOpenEvidence={setEvidenceId} />}
+        </div>
       </div>
 
       <EvidenceDrawer evidenceId={evidenceId} onClose={() => setEvidenceId(null)} onSelect={setEvidenceId} />
@@ -130,7 +158,7 @@ function AssistantResult({ result, canCreateFindings, onOpenEvidence, onCreateFi
     <>
       <Card>
         <CardHeader
-          title={humanize(result.task)}
+          title={result.task === 'ASK' ? 'Answer' : humanize(result.task)}
           description={`Engine: ${result.engine}${result.model ? ` (${result.model})` : ''} · ${result.evidenceConsidered} of ${result.evidenceAvailable} record(s) considered · ${formatUtc(result.generatedAt)}`}
           actions={canCreateFindings && citedIds.length > 0 && result.status !== 'NO_EVIDENCE' && (
             <Button size="sm" variant="secondary" icon={<FilePlus2 className="h-4 w-4" />}
@@ -140,7 +168,7 @@ function AssistantResult({ result, canCreateFindings, onOpenEvidence, onCreateFi
           )}
         />
         <CardBody className="space-y-3">
-          {result.status === 'FALLBACK' && <Alert tone="warning" title="AI analysis unavailable">Results below are keyword matches from the backend, not AI interpretation.</Alert>}
+          {result.status === 'FALLBACK' && <Alert tone="warning" title="AI analysis unavailable">The backend returned keyword matches.</Alert>}
           {result.status === 'NO_EVIDENCE' && <Alert tone="info">{result.answer}</Alert>}
           {result.status !== 'NO_EVIDENCE' && (
             <div className={`rounded-md p-3 text-sm ${result.answerIsAiGenerated ? 'border border-brand-200 bg-brand-50/50' : 'bg-slate-50'}`}>
@@ -166,7 +194,7 @@ function AssistantResult({ result, canCreateFindings, onOpenEvidence, onCreateFi
                 </div>
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {statement.evidenceIds.slice(0, 20).map((id) => (
-                    <button key={id} type="button" onClick={() => onOpenEvidence(id)} className="mono rounded border border-slate-200 px-1.5 py-0.5 text-brand-700 hover:bg-brand-50">#{id}</button>
+                    <button key={id} type="button" aria-label={`Open evidence ${id}`} onClick={() => onOpenEvidence(id)} className="mono rounded border border-slate-200 px-1.5 py-0.5 text-brand-700 hover:bg-brand-50">#{id}</button>
                   ))}
                   {statement.evidenceIds.length > 20 && <span className="text-xs text-slate-500">+{statement.evidenceIds.length - 20} more</span>}
                 </div>
@@ -178,7 +206,7 @@ function AssistantResult({ result, canCreateFindings, onOpenEvidence, onCreateFi
 
       {result.citations.length > 0 && (
         <Card>
-          <CardHeader title="Cited records" description="Snippets come from the stored records, not from the AI output." />
+          <CardHeader title="Cited records" description="Snippets come from the stored records." />
           <ul className="divide-y divide-slate-100">
             {result.citations.map((citation) => (
               <li key={citation.evidenceId}>
@@ -208,7 +236,7 @@ function AssistantResult({ result, canCreateFindings, onOpenEvidence, onCreateFi
                   <div className="flex items-center gap-2"><Badge tone="info">{entity.type}</Badge><span className="break-all text-sm text-slate-900">{entity.value}</span></div>
                   <div className="mt-1 flex flex-wrap gap-1">
                     {entity.evidenceIds.slice(0, 10).map((id) => (
-                      <button key={id} type="button" onClick={() => onOpenEvidence(id)} className="mono text-brand-700 hover:underline">#{id}</button>
+                      <button key={id} type="button" aria-label={`Open evidence ${id}`} onClick={() => onOpenEvidence(id)} className="mono text-brand-700 hover:underline">#{id}</button>
                     ))}
                     {entity.evidenceIds.length > 10 && <span className="text-xs text-slate-500">+{entity.evidenceIds.length - 10}</span>}
                   </div>

@@ -104,7 +104,7 @@ export default function CaseDetailPage() {
         {tab === 'files' && <EvidenceFilesPanel caseId={caseId} canEdit={data.canEdit} devices={data.devices} />}
         {tab === 'timeline' && <TimelinePanel caseId={caseId} devices={data.devices} />}
         {tab === 'relationships' && <RelationshipExplorer caseId={caseId} devices={data.devices} />}
-        {tab === 'assistant' && <AssistantPanel caseId={caseId} canCreateFindings={data.canEdit} devices={data.devices} />}
+        {tab === 'assistant' && <AssistantPanel key={caseId} caseId={caseId} canCreateFindings={data.canEdit} devices={data.devices} />}
         {tab === 'workspace' && <WorkspacePanel caseId={caseId} canEdit={data.canEdit} />}
         {tab === 'reports' && <CaseReportsPanel caseId={caseId} canEdit={data.canEdit} />}
         {tab === 'activity' && <ActivityList data={data} />}

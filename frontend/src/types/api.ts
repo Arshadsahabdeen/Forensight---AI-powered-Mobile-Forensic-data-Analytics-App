@@ -488,6 +488,24 @@ export interface Workspace {
 // ---------- assistant
 export type AssistantTask = 'SEARCH' | 'SUMMARIZE' | 'ENTITIES' | 'ASK';
 
+export interface CaseAnalysis {
+  caseId: number;
+  caseNumber: string;
+  caseTitle: string;
+  generatedAt: string;
+  evidenceCount: number;
+  deviceCount: number;
+  fileCount: number;
+  summary: string;
+  sections: {
+    id: string;
+    title: string;
+    description: string;
+    items: { title: string; detail: string; evidenceIds: number[]; relatedCaseId: number | null }[];
+  }[];
+  limitations: string[];
+}
+
 export interface AssistantResponse {
   task: AssistantTask;
   engine: string;
