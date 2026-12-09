@@ -17,6 +17,7 @@ import {
   ResetButton, toUtc, UtcField, WorkflowLinks, type Scope
 } from '../investigation/common';
 import { EvidenceMap } from './EvidenceMap';
+import { ModuleSummary, SummarizeButton, type SummaryPoint } from '../investigation/ModuleSummary';
 import { geo, type Cluster, type CoOccurrence, type GeoAnalytics, type MovementDevice, type Point } from './geospatialApi';
 
 const PAGE_SIZE = 25;
@@ -36,6 +37,7 @@ export default function GeospatialPage() {
 
 function GeospatialWorkspace({ caseId, devices, initialDevice, initialSearch }: Scope) {
   const [fields, setFields] = useState({ ...DEFAULTS, deviceId: initialDevice, search: initialSearch });
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [showFilters, setShowFilters] = useState(Boolean(initialDevice || initialSearch));
   const [tab, setTab] = useState('records');
   const [page, setPage] = useState(0);
@@ -107,6 +109,7 @@ function GeospatialWorkspace({ caseId, devices, initialDevice, initialSearch }: 
     setFocus((n) => n + 1);
   };
   const change = (next: typeof fields) => {
+    setSummaryOpen(false);
     setFields(next); setPage(0); setMatchPage(0); setActive(undefined); setMatch(undefined); setCluster(undefined); setFit((n) => n + 1);
   };
 
@@ -127,6 +130,7 @@ function GeospatialWorkspace({ caseId, devices, initialDevice, initialSearch }: 
       { to: '/communications', label: 'Communication Intelligence' }, { to: '/evidence', label: 'Evidence search' }
     ]} />
     <Card><CardHeader title="Location evidence scope" actions={<>
+      <SummarizeButton disabled={!validRange || fields.search !== search} open={summaryOpen} onClick={() => setSummaryOpen(!summaryOpen)} />
       <Button variant="secondary" aria-expanded={showFilters} aria-controls="location-evidence-filters"
         onClick={() => setShowFilters((value) => !value)}>{showFilters ? 'Hide filters' : 'Show filters'}</Button>
       <ResetButton onClick={() => {
@@ -147,6 +151,10 @@ function GeospatialWorkspace({ caseId, devices, initialDevice, initialSearch }: 
         <Field label="Search location evidence">{(props) => <SearchInput {...props} value={fields.search}
           onChange={(event) => change({ ...fields, search: event.target.value })} placeholder="Source or place" />}</Field>
       </CardBody></div>}
+      {summaryOpen && validRange && <QueryBody query={summary}>{(data) =>
+        <QueryBody query={movement}>{(routes) => <ModuleSummary title="Location findings" onOpenEvidence={setEvidenceId}
+          points={locationFindings(data, routes.devices, routes.analysisTruncated)} />}</QueryBody>
+      }</QueryBody>}
     </Card>
     {!validRange ? <Alert tone="warning">Choose an end time after the start time.</Alert> : <>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_19rem]">
@@ -266,6 +274,32 @@ function GeospatialWorkspace({ caseId, devices, initialDevice, initialSearch }: 
     </>}
     <EvidenceDrawer evidenceId={evidenceId} onClose={() => setEvidenceId(null)} onSelect={setEvidenceId} />
   </div>;
+}
+
+function locationFindings(data: GeoAnalytics, routes: MovementDevice[], truncated: boolean): SummaryPoint[] {
+  if (!data.locationCount) return [{ text: 'No location records match these filters.' }];
+  const place = (point: Point) => point.location || pointLocation(point);
+  const points: SummaryPoint[] = [{
+    text: `${data.locationCount.toLocaleString()} location records across ${data.deviceCount} ${data.deviceCount === 1 ? 'device' : 'devices'}.`
+  }];
+  const sorted = [...routes].sort((a, b) => b.observations.length - a.observations.length);
+  for (const { first, last, deviceName, segments, observations } of sorted.slice(0, 3)) {
+    const gap = segments.some((segment) => segment.gap);
+    const stop = observations.find((point) => point.id !== first.id && point.id !== last.id
+      && point.location && point.location !== first.location && point.location !== last.location);
+    points.push({
+      text: <><strong>{deviceName}</strong> was recorded at {place(first)} on {formatUtc(first.timestamp)}
+        {stop && <>, then at {place(stop)} on {formatUtc(stop.timestamp)}</>}
+        {first.id !== last.id && <> and later at {place(last)} on {formatUtc(last.timestamp)}</>}.
+        {gap && ' There is a gap in the records between observations.'}</>,
+      evidenceIds: stop ? [first.evidenceId, stop.evidenceId, last.evidenceId] : [first.evidenceId, last.evidenceId]
+    });
+  }
+  if (!routes.length) points.push({ text: 'There are no time-stamped observations to reconstruct movement.' });
+  if (data.coOccurrenceCount) points.push({ text: `${data.coOccurrenceCount.toLocaleString()} pairs of device observations were close in time and location under the current thresholds.` });
+  if (truncated || data.analysisTruncated || sorted.length > 3) points.push({ text: 'This gist shows part of the available location analysis. See the movement timeline for more detail.' });
+  points.push({ text: 'These records place devices. Establishing who carried them and which route they took requires supporting evidence.' });
+  return points;
 }
 
 function LocationSummary({ data }: { data: GeoAnalytics }) {

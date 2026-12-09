@@ -1,7 +1,9 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { api } from '../services/api';
 import type { Role } from '../types/auth';
 import type { CaseRelationshipComparison, TimelineEvent } from '../types/api';
 import { TimelineHighlights } from '../features/timeline/TimelineHighlights';
@@ -70,19 +72,36 @@ it('opens supporting records from both cases and reports an empty comparison', a
     }]
   };
   const toggleGraph = vi.fn();
-  const view = render(<MemoryRouter>
+  const client = new QueryClient();
+  const view = render(<QueryClientProvider client={client}><MemoryRouter>
     <ComparisonSummary comparison={comparison} onOpenEvidence={openEvidence} showFullGraph={false} onToggleGraph={toggleGraph} />
-  </MemoryRouter>);
+  </MemoryRouter></QueryClientProvider>);
   expect(screen.getByRole('group', { name: 'Cross-case connection map' })).toHaveTextContent('+12025550130');
   await user.click(screen.getByRole('button', { name: 'Open evidence 801 from CBD-26-041' }));
   await user.click(screen.getByRole('button', { name: 'Open evidence 601 from CBN-26-033' }));
   expect(openEvidence.mock.calls).toEqual([[801], [601]]);
+  const request = vi.spyOn(api, 'get').mockImplementation(async (url) => ({
+    data: url === '/cases/4/correlations/narrative' ? { status: 'LOCAL', points: [] } :
+      { evidence: { id: Number(url?.split('/').pop()), contactName: 'Test contact' } }
+  }));
+  try {
+    expect(request).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Summarize' }));
+    const summary = screen.getByRole('region', { name: 'Comparison findings' });
+    expect(summary).toHaveTextContent('The same identifier is recorded in both cases.');
+    expect(await screen.findByText('Recorded subjects: Test contact')).toBeVisible();
+    expect(request).toHaveBeenCalledWith('/cases/4/correlations/narrative', expect.anything());
+    await user.click(screen.getByRole('button', { name: 'Hide summary' }));
+    expect(summary).not.toBeInTheDocument();
+  } finally {
+    request.mockRestore();
+  }
   await user.click(screen.getByRole('button', { name: 'View full graph' }));
   expect(toggleGraph).toHaveBeenCalledOnce();
-  view.rerender(<MemoryRouter>
+  view.rerender(<QueryClientProvider client={client}><MemoryRouter>
     <ComparisonSummary comparison={{ ...comparison, totalSignals: 0, exactSignals: 0, signals: [] }}
       onOpenEvidence={openEvidence} showFullGraph={false} onToggleGraph={toggleGraph} />
-  </MemoryRouter>);
+  </MemoryRouter></QueryClientProvider>);
   expect(screen.getByText(/no exact identifiers/i)).toBeInTheDocument();
 });
 

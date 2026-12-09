@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Expand, GitBranch, List, Maximize2, Minus, Network, Plus, Search, X } from 'lucide-react';
-import { getCorrelations, getInvestigationNarrative } from '../../services/forensics';
+import { getCorrelations } from '../../services/forensics';
 import { friendlyError } from '../../services/errors';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Button, IconButton } from '../../components/ui/Button';
@@ -62,13 +62,6 @@ export function RelationshipExplorer({ caseId, devices, compareCaseId, onCompare
     queryFn: () => getCorrelations(caseId, { deviceId: deviceId && !compareCaseId ? Number(deviceId) : undefined, includeEvents, windowMinutes, compareCaseIds: compareCaseId ? String(compareCaseId) : undefined })
   });
   const comparison = graph.data?.comparisons?.[0];
-  const narrative = useQuery({
-    queryKey: ['correlations', caseId, compareCaseId, 'investigation-narrative'],
-    queryFn: ({ signal }) => getInvestigationNarrative(caseId, compareCaseId, signal),
-    enabled: compareCaseId !== undefined && Boolean(comparison?.totalSignals),
-    staleTime: 5 * 60_000,
-    retry: false
-  });
   const fullGraphVisible = compareCaseId === undefined ? showCaseGraph : expandedComparison === compareCaseId;
 
   const entityById = useMemo(() => new Map((graph.data?.entities ?? []).map((entity) => [entity.id, entity])), [graph.data]);
@@ -197,7 +190,7 @@ export function RelationshipExplorer({ caseId, devices, compareCaseId, onCompare
       </Card>
 
       {comparison && <ComparisonSummary key={comparison.first.id + ':' + comparison.second.id} comparison={comparison}
-        onOpenEvidence={setEvidenceId} showFullGraph={fullGraphVisible} narrative={narrative.data}
+        onOpenEvidence={setEvidenceId} showFullGraph={fullGraphVisible}
         onToggleGraph={() => setExpandedComparison(fullGraphVisible ? undefined : compareCaseId)} />}
       {compareCaseId !== undefined && !comparison && (graph.isError
         ? <Card><ErrorState message={friendlyError(graph.error)} onRetry={() => void graph.refetch()} /></Card>

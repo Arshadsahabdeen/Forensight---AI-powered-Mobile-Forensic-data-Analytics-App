@@ -29,7 +29,7 @@ const stats: Stats = {
 };
 const point: Point = {
   id: 8, evidenceId: 80, caseId: 1, deviceId: 7, deviceName: device.deviceName, latitude: 40.71, longitude: -74.02,
-  timestamp, source: 'GPS', accuracyMeters: 12, artifactType: 'Location', title: 'Test location', location: null, sourceFileId: 2,
+  timestamp, source: 'GPS', accuracyMeters: 12, artifactType: 'Location', title: 'Test location', location: 'Test location', sourceFileId: 2,
   sourceRecordRef: 'Location/8', originalTimestamp: timestamp, originalTimezone: 'UTC', timestampStatus: 'EXACT'
 };
 const nextPoint = { ...point, id: 9, evidenceId: 90, latitude: 40.72, timestamp: '2025-01-13T11:30:00Z' };
@@ -65,6 +65,10 @@ describe('Relationships', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('link', { name: 'Compare with Comparison case' }));
     expect(await screen.findByText('These cases are not related based on the available evidence.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Summarize' }));
+    expect(screen.getByRole('region', { name: 'Comparison findings' }))
+      .toHaveTextContent('These cases are not related based on the available evidence.');
+    expect(request.mock.calls.some(([url]) => url.includes('/narrative'))).toBe(false);
     expect(request).toHaveBeenCalledWith('/cases/1/correlations/related-cases', expect.anything());
     expect(request).toHaveBeenCalledWith('/cases/1/correlations', expect.objectContaining({ params: expect.objectContaining({ compareCaseIds: '2' }) }));
   });
@@ -78,8 +82,11 @@ describe('Geospatial Investigation', () => {
       coOccurrenceCount: 0, byDay: {}, bySource: {}, artifactTypes: ['Location'], analysisTruncated: false
     });
     vi.spyOn(geo, 'movement').mockResolvedValue({
-      devices: [{ deviceId: 7, deviceName: device.deviceName, first: point, last: nextPoint, observations: [point, nextPoint], totalDistanceMeters: 1120,
-        segments: [{ fromEvidenceId: 80, toEvidenceId: 90, distanceMeters: 1120, elapsedSeconds: 7200, gap: true }] }],
+      devices: [{ deviceId: 7, deviceName: device.deviceName, first: point, last: nextPoint, observations: [point, { ...point, id: 10, evidenceId: 100, location: 'Intermediate site', timestamp: '2025-01-13T09:45:00Z' }, nextPoint], totalDistanceMeters: 1120,
+        segments: [
+          { fromEvidenceId: 80, toEvidenceId: 100, distanceMeters: 0, elapsedSeconds: 900, gap: false },
+          { fromEvidenceId: 100, toEvidenceId: 90, distanceMeters: 1120, elapsedSeconds: 6300, gap: true }
+        ] }],
       totalDistanceMeters: 1120, analysisTruncated: false
     });
     vi.spyOn(geo, 'clusters').mockResolvedValue({ items: [], analysisTruncated: false });
@@ -87,6 +94,14 @@ describe('Geospatial Investigation', () => {
     mount(<GeospatialPage />, '/geospatial?caseId=1&deviceId=7');
     expect(screen.getByLabelText('Device')).toHaveValue('7');
     const marker = await screen.findByRole('button', { name: 'Marker 8' });
+    await user.click(screen.getByRole('button', { name: 'Summarize' }));
+    const gist = await screen.findByRole('region', { name: 'Location findings' });
+    expect(gist).toHaveTextContent('Test handset was recorded at Test location');
+    expect(gist).toHaveTextContent('Intermediate site');
+    expect(gist).toHaveTextContent('11:30:00 UTC');
+    expect(gist).toHaveTextContent('gap in the records');
+    expect(within(gist).getByRole('button', { name: 'Open evidence 80' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Hide summary' }));
     await user.click(marker);
     const detail = screen.getByRole('heading', { name: 'Location record' }).closest('section')!;
     expect(within(detail).getByText('±12 m')).toBeInTheDocument();
@@ -114,9 +129,24 @@ describe('Communication Intelligence', () => {
       sender: '+15555550100', receiver: null, direction: 'INCOMING', type: 'CALL', timestamp,
       durationSeconds: 70, application: 'Phone', content: null, originalReference: 'Call/8'
     }] });
+    const graph = vi.spyOn(communications, 'graph').mockResolvedValue({
+      nodes: ['+15555550100', 'Other account'].map((label, id) => ({
+        id: String(id), label, type: 'ACCOUNT', degreeCentrality: 1, betweennessCentrality: 0, community: 1, evidenceIds: [80]
+      })),
+      edges: [{ id: 'call', source: '0', target: '1', weight: 1, type: 'COMMUNICATION_RECORD',
+        communicationTypes: ['CALL'], totalDurationSeconds: 70, firstSeen: timestamp, lastSeen: timestamp, evidenceIds: [80] }],
+      truncated: false, sharedContacts: [], disclaimer: ''
+    });
     const exportCsv = vi.spyOn(communications, 'export').mockResolvedValue(undefined);
     const user = userEvent.setup();
     mount(<CommunicationsPage />, '/communications?caseId=1&deviceId=7');
+    expect(graph).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Summarize' }));
+    const gist = await screen.findByRole('region', { name: 'Communication findings' });
+    expect(await within(gist).findByText(/appear together in 1 communication record/)).toHaveTextContent('Other account');
+    expect(gist).toHaveTextContent('Lead to review');
+    expect(graph).toHaveBeenCalledWith(1, expect.objectContaining({ deviceId: '7' }), expect.any(AbortSignal));
+    await user.click(screen.getByRole('button', { name: 'Hide summary' }));
     await user.click(await screen.findByRole('button', { name: 'Monday, 09:00 UTC, 1 record' }));
     expect(records).toHaveBeenLastCalledWith(1, expect.objectContaining({ deviceId: '7' }), 0, 25, { dayOfWeek: 1, hour: 9 }, expect.any(AbortSignal));
     await user.click(await screen.findByRole('button', { name: 'Open evidence 80' }));

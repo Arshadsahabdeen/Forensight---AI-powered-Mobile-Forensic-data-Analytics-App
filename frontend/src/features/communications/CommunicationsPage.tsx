@@ -15,7 +15,8 @@ import { EvidenceDrawer } from '../evidence/EvidenceDrawer';
 import {
   CountChart, DeviceField, EvidenceLinks, formatDuration, InvestigationPage, QueryBody, ResetButton, toUtc, UtcField, WorkflowLinks, type Scope
 } from '../investigation/common';
-import { communications, type Cell, type Filters, type Stats } from './communicationsApi';
+import { communications, type Cell, type Filters, type Graph, type Stats } from './communicationsApi';
+import { ModuleSummary, SummarizeButton, type SummaryPoint } from '../investigation/ModuleSummary';
 import { CommunicationGraph } from './CommunicationGraph';
 import { Anomalies, BehavioralPatterns, IncidentComparison } from './CommunicationFindings';
 
@@ -35,6 +36,7 @@ export default function CommunicationsPage() {
 
 function CommunicationWorkspace({ caseId, devices, initialDevice, canEdit, incident, initialSearch }: Scope) {
   const [fields, setFields] = useState({ ...DEFAULTS, deviceId: initialDevice, search: initialSearch });
+  const [summaryOpen, setSummaryOpen] = useState(false);
   const [tab, setTab] = useState(incident ? 'incident' : 'activity');
   const [cell, setCell] = useState<TimeBucket>();
   const [page, setPage] = useState(0);
@@ -54,12 +56,14 @@ function CommunicationWorkspace({ caseId, devices, initialDevice, canEdit, incid
     queryFn: ({ signal }) => communications.heatmap(caseId, filters, signal) });
   const records = useQuery({ queryKey: [...key, 'records', page, cell], enabled: validRange && tab === 'activity',
     queryFn: ({ signal }) => communications.records(caseId, filters, page, PAGE_SIZE, cell, signal) });
+  const graph = useQuery({ queryKey: [...key, 'graph'], enabled: summaryOpen && validRange && Boolean(stats.data?.total),
+    queryFn: ({ signal }) => communications.graph(caseId, filters, signal) });
   const exported = useMutation({ mutationFn: () => communications.export(caseId, filters, cell),
     onError: (error) => toast.error(friendlyError(error)) });
   const options = [...new Set([...(applications.data?.applications ?? stats.data?.applications ?? []).map(({ label }) => label), fields.application].filter(Boolean))];
   const deviceLabel = (id: number) => devices.find((d) => d.id === id)?.deviceName ?? 'Device #' + id;
 
-  function change(next: Fields) { setFields(next); setPage(0); setCell(undefined); }
+  function change(next: Fields) { setSummaryOpen(false); setFields(next); setPage(0); setCell(undefined); }
 
   function selectBucket(bucket: TimeBucket) {
     setCell(bucket);
@@ -73,6 +77,7 @@ function CommunicationWorkspace({ caseId, devices, initialDevice, canEdit, incid
       { to: '/geospatial', label: 'Geospatial Investigation' }, { to: '/evidence', label: 'Evidence search' }
     ]} />
     <Card><CardHeader title="Communication evidence scope" actions={<>
+      <SummarizeButton disabled={!validRange || fields.search.trim() !== search || fields.contact.trim() !== contact} open={summaryOpen} onClick={() => setSummaryOpen(!summaryOpen)} />
       <ResetButton onClick={() => change(DEFAULTS)} />
       <Button variant="secondary" disabled={!validRange || !stats.data?.total} loading={exported.isPending}
         onClick={() => exported.mutate()} icon={<Download className="h-4 w-4" />}>Export communications</Button>
@@ -95,6 +100,14 @@ function CommunicationWorkspace({ caseId, devices, initialDevice, canEdit, incid
         <Field label="Search communications">{(props) => <SearchInput {...props} value={fields.search}
           onChange={(event) => change({ ...fields, search: event.target.value })} placeholder="Participants or content" />}</Field>
       </CardBody>
+      {summaryOpen && validRange && <QueryBody query={stats}>{(data) =>
+        <ModuleSummary title="Communication findings" onOpenEvidence={setEvidenceId}
+          points={communicationFindings(data, graph.data)}>
+          {cell && <p className="text-xs text-slate-600">This summary covers the active filters across all heatmap hours.</p>}
+          {data.total > 0 && graph.isPending && <p className="text-xs text-slate-600" role="status">Checking who was in contact…</p>}
+          {graph.isError && <p className="text-xs text-slate-600" role="status">Participant pairs are unavailable. <button type="button" className="link" onClick={() => void graph.refetch()}>Retry</button></p>}
+        </ModuleSummary>
+      }</QueryBody>}
     </Card>
     {!validRange ? <Alert tone="warning">Choose an end time after the start time.</Alert> : <>
       <QueryBody query={stats}>{(data) => <Summary stats={data} />}</QueryBody>
@@ -153,6 +166,34 @@ function CommunicationWorkspace({ caseId, devices, initialDevice, canEdit, incid
     </>}
     <EvidenceDrawer evidenceId={evidenceId} onClose={() => setEvidenceId(null)} onSelect={setEvidenceId} />
   </div>;
+}
+
+function communicationFindings(stats: Stats, graph?: Graph): SummaryPoint[] {
+  if (!stats.total) return [{ text: 'No communications match these filters.' }];
+  const points: SummaryPoint[] = [{
+    text: `${stats.total.toLocaleString()} communication records match the filters. ${stats.incoming} incoming, ${stats.outgoing} outgoing, and ${stats.missed} missed.`
+  }];
+  const labels = new Map(graph?.nodes.map((node) => [node.id, node.label]));
+  const pairs = (graph?.edges ?? []).filter((edge) => edge.type === 'COMMUNICATION_RECORD')
+    .sort((a, b) => b.weight - a.weight).slice(0, 3);
+  for (const pair of pairs) {
+    points.push({
+      text: <><strong>{labels.get(pair.source) ?? pair.source}</strong> and <strong>{labels.get(pair.target) ?? pair.target}</strong>
+        {' '}appear together in {pair.weight.toLocaleString()} communication {pair.weight === 1 ? 'record' : 'records'}
+        {pair.communicationTypes.length > 0 && <> ({pair.communicationTypes.map(humanize).join(', ')})</>}.</>,
+      evidenceIds: pair.evidenceIds.slice(0, 3)
+    });
+  }
+  if (graph && !pairs.length) points.push({ text: 'The available network records do not identify both participants in any exchange.' });
+  const contact = [...stats.contacts].sort((a, b) => b.count - a.count)[0];
+  if (contact) points.push({
+    text: <><strong>Lead to review.</strong> {contact.contact} is {stats.contacts.filter(({ count }) => count === contact.count).length > 1
+      ? 'among the most frequently recorded contact identifiers' : 'the most frequently recorded contact identifier'} ({contact.count.toLocaleString()} records).
+      Check the context and corroborating evidence before attributing involvement.</>,
+    evidenceIds: graph?.nodes.find((node) => node.label === contact.contact)?.evidenceIds.slice(0, 3)
+  });
+  if (graph?.truncated) points.push({ text: 'Participant pair counts cover the available network sample.' });
+  return points;
 }
 
 function Summary({ stats }: { stats: Stats }) {
