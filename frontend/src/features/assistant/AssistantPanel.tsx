@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { FilePlus2, Sparkles } from 'lucide-react';
-import { askAssistant, getAssistantStatus, getCaseAnalysis } from '../../services/forensics';
+import { askAssistant, getAssistantStatus, getCaseAnalysis, getInvestigationNarrative } from '../../services/forensics';
 import { friendlyError } from '../../services/errors';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Disclosure } from '../../components/ui/Disclosure';
@@ -49,6 +49,13 @@ export function AssistantPanel({ caseId, canCreateFindings, devices, initialSear
     queryKey: ['case', caseId, 'assistant-analysis'],
     queryFn: ({ signal }) => getCaseAnalysis(caseId, signal)
   });
+  const narrative = useQuery({
+    queryKey: ['case', caseId, 'investigation-narrative'],
+    queryFn: ({ signal }) => getInvestigationNarrative(caseId, undefined, signal),
+    enabled: Boolean(analysis.data?.evidenceCount),
+    staleTime: 5 * 60_000,
+    retry: false
+  });
   const definition = TASKS.find((item) => item.value === task)!;
 
   const run = useMutation({
@@ -70,7 +77,11 @@ export function AssistantPanel({ caseId, canCreateFindings, devices, initialSear
   return (
     <div className="space-y-4">
       <AnalysisOverview analysis={analysis.data} error={analysis.isError ? friendlyError(analysis.error) : undefined}
-        isFetching={analysis.isFetching} onRefresh={() => void analysis.refetch()} />
+        isFetching={analysis.isFetching} narrative={narrative.data} onOpenEvidence={setEvidenceId} onRefresh={() => {
+          void analysis.refetch().then((result) => {
+            if (result.isSuccess && result.data.evidenceCount) void narrative.refetch();
+          });
+        }} />
       <div className="space-y-4">
           <Card>
             <CardHeader title="Ask about this case" />

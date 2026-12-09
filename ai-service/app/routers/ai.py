@@ -2,7 +2,9 @@ from fastapi import APIRouter
 
 from app.config.settings import settings
 from app.schemas.assist import AssistRequest, AssistResponse, ConfigResponse
+from app.schemas.narrative import NarrativeRequest, NarrativeResponse
 from app.services.ai_placeholder_service import assist, describe_config
+from app.services.gemini import generate
 
 router = APIRouter(prefix="/v1", tags=["Assistant"])
 
@@ -16,3 +18,8 @@ def config() -> ConfigResponse:
 @router.post("/assist", response_model=AssistResponse)
 def assist_endpoint(request: AssistRequest) -> AssistResponse:
     return assist(request, settings)
+
+
+@router.post("/narrative", response_model=NarrativeResponse)
+def narrative_endpoint(request: NarrativeRequest) -> NarrativeResponse:
+    return generate(request, settings)

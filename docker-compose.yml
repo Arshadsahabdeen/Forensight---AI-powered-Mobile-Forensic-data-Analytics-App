@@ -20,11 +20,8 @@ services:
     build: ./ai-service
     container_name: forensic-ai-service
     environment:
-      # Generative analysis is opt-in. Without BOTH values the local extractive engine is used
-      # and no evidence leaves the platform.
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      AI_ALLOW_EXTERNAL_PROCESSING: ${AI_ALLOW_EXTERNAL_PROCESSING:-false}
-      AI_MODEL: ${AI_MODEL:-claude-opus-5-5}
+      # Raw evidence is always processed locally in Docker. The optional Gemini overlay uses structured facts.
+      AI_ALLOW_EXTERNAL_PROCESSING: "false"
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:

@@ -15,7 +15,7 @@ Forensight ingests mobile extraction files, preserves the originals with SHA-256
 | **Timeline** | UTC-ordered and filterable by device, type, entity and time range. Shows how each timestamp was derived (`EXACT`, `ASSUMED_UTC`, `DATE_ONLY`, `UNPARSEABLE`, `MISSING`). Flags future, post-seizure and implausible times, and the same message appearing on two devices with matching or conflicting times. Undated records are listed, not dropped. |
 | **Correlation engine** | Deterministic, documented rules: communication records, address-book entries, identifiers seen on each device, identifiers shared between devices, the same communication captured on two devices, and time proximity to location records. Every relationship states its rule, whether it is **stated by records** or **inferred**, an explanation, and its supporting record IDs. Phone numbers are matched on their last 10 digits, and such merges are disclosed. |
 | **Relationship explorer** | Interactive graph of people, numbers, accounts, locations, devices and, optionally, individual events. Supports search, type and basis filters, zoom, pan, focus with step-wise expansion, a detail panel with supporting records, and a list view. |
-| **Evidence assistant** | Search, question answering, summaries and entity extraction for one case. The backend sends only that case's records to the AI service, then removes anything citing records it didn't send. By default the AI service runs a local **extractive** engine (BM25 retrieval, counting, pattern extraction), so no evidence leaves the platform. Generative analysis with Claude is **opt-in**. If the AI service is down, a clearly labelled keyword fallback is returned. |
+| **Evidence assistant** | Local question answering, summaries and entity extraction over case evidence. An optional Gemini narrator for the fictional workspace explains structured case and comparison facts with links back to the local evidence. If the AI service is down, a labelled local fallback is available. |
 | **Workspace** | Bookmarks, notes and findings. Each finding states its basis (verified fact, inference or AI-suggested) and links supporting records. Findings go through a review workflow, and authors cannot review their own work. A chronological narrative is built from the findings. |
 | **Reports** | Built from a stored JSON snapshot plus its SHA-256, so they can be reproduced and checked for alteration. Sections cover case details, devices, evidence sources with hashes, an overview, findings (with AI content marked), key events, methodology, data-driven limitations and the audit trail. PDF export is rendered from the snapshot. |
 | **Security** | JWT access tokens and rotating refresh tokens. Server-side role and case-assignment checks on every endpoint. Idle-session timeout is enforced by both browser and server. Maintenance mode is enforced. Accounts are disabled rather than deleted. Cases or devices holding evidence cannot be deleted. Errors never expose stack traces, SQL, tokens or evidence content. |
@@ -45,11 +45,11 @@ Access is checked on the server for every request. A user can only reach a case'
 ```
 frontend (React 19, Vite, TypeScript, Tailwind)  ──/api──▶  backend (Spring Boot 3.3, Java 21)  ──▶ PostgreSQL 16
                                                                  │  evidence files (read-only volume)
-                                                                 └─▶ ai-service (FastAPI) ──(opt-in)──▶ Claude API
+                                                                 └─▶ ai-service (FastAPI) ──(verified unbilled project)──▶ Gemini API
 ```
 
 * Backend packages: `controller`, `service` (case access, ingestion, correlation, timeline, workspace, reports, assistant, audit), `ufdr` (secure parsing and extraction), `entity` and `repository` (JPA), with Flyway migrations `V1`–`V11`.
-* AI service: `/health`, `/v1/config`, `/v1/assist`, with an extractive engine, an optional Claude engine (`claude-opus-5-5` by default, structured JSON output, refusal fallback) and grounding validation.
+* AI service: `/health`, `/v1/config`, `/v1/assist` for local evidence retrieval and `/v1/narrative` for optional structured Gemini summaries.
 
 * Frontend: feature folders under `src/features` (cases, devices, evidence, files, processing, timeline, relationships, assistant, workspace, reports, audit, users, settings), a shared UI kit in `src/components/ui`, and routes split per page.
 
@@ -103,7 +103,7 @@ All settings are environment variables. [.env.example](.env.example) lists them 
 | `UPLOAD_MAX_BYTES` | `104857600` (100 MB) | Maximum evidence upload size |
 | `PROCESSING_WORKERS` | `2` | Number of parallel import jobs |
 | `AI_MAX_RECORDS` | `150` | Maximum records the backend sends to the AI service per request |
-| `ANTHROPIC_API_KEY`, `AI_ALLOW_EXTERNAL_PROCESSING`, `AI_MODEL` | unset, `false`, `claude-opus-5-5` | Generative AI (opt-in, see below) |
+| `GEMINI_KEY_RESOURCE`, `GEMINI_CREDENTIALS_HOST_FILE` | unset | Optional Gemini summaries for the isolated fictional workspace |
 
 ## Local development
 
@@ -127,17 +127,22 @@ cd frontend && npm install && npm run dev        # http://localhost:5173
 
 Development accounts (created only when missing, and only with `SEED_DEVELOPMENT_USERS=true`): `admin / Admin@123`, `investigator / Investigator@123` (Aarav Sharma, leads the first three demo cases), `reviewer / Reviewer@123`, and `inv01`–`inv05 / Investigator@123`. Demo cases are labelled synthetic and contain no evidence. Import the files in `datasets/samples` to create real records.
 
-### Enabling generative AI (optional)
+### Gemini summaries for the fictional workspace
 
-Set both variables on the AI service and restart it. Only do this where policy allows evidence to be sent to the model provider.
+Create or use a dedicated Google Cloud project with no billing account. Enable Gemini Developer API, Cloud Billing API, and API Keys API. Configure a replacement Gemini key and a Google credentials JSON with read access on that same project (`resourcemanager.projects.get` and `apikeys.keys.getKeyString`). Store the credentials outside the repository. Set these values in the ignored local `.env`:
 
+```dotenv
+GEMINI_KEY_RESOURCE=projects/PROJECT_NUMBER/locations/global/keys/KEY_ID
+GEMINI_CREDENTIALS_HOST_FILE=C:/private/google-billing-reader.json
 ```
-ANTHROPIC_API_KEY=...            # never commit
-AI_ALLOW_EXTERNAL_PROCESSING=true
-AI_MODEL=claude-opus-5-5         # optional
+
+```powershell
+docker compose -p forensight-investigations -f docker-compose.yml -f docker-compose.demo.yml -f docker-compose.gemini.yml up -d --build --wait
 ```
 
-Without both, the local extractive engine is used and the UI says so.
+The gateway checks that the key resource's project has no billing account before each uncached generation. It retrieves the key for that resource only after verification. No billing controls are changed. The model is fixed to Gemini 3.1 Flash-Lite. The gateway caps the isolated deployment at 3 requests per rolling minute and 40 per rolling 24 hours, limits prompt bytes and output tokens, caches identical prompts, and never retries generation or switches providers. Provider quotas can be lower than these caps. A quota response pauses generation and shows local analysis.
+
+The Gemini request contains only a fixed set of fact codes and aggregate counts. Raw evidence, case and device names, identifiers, coordinates, timestamps, and investigator questions remain local. The platform maps the returned fact references to clickable evidence locally. Gemini summaries are interpretations for investigator review. Keep the base Compose setup for cases containing real evidence.
 
 ## Compare cases in the relationship explorer
 

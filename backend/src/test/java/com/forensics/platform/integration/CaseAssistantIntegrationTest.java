@@ -29,6 +29,10 @@ class CaseAssistantIntegrationTest extends IntegrationTestSupport {
 
         String assistant = "/api/v1/cases/" + activeCase + "/assistant";
         mvc.perform(get(assistant + "/analysis")).andExpect(status().isUnauthorized());
+        mvc.perform(auth(get(assistant + "/narrative"), investigator))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("LOCAL"));
+        mvc.perform(auth(get("/api/v1/cases/" + restrictedCase + "/assistant/narrative"), investigator))
+                .andExpect(status().isForbidden());
         mvc.perform(auth(get("/api/v1/cases/" + restrictedCase + "/assistant/analysis"), investigator))
                 .andExpect(status().isForbidden());
         JsonNode analysis = body(mvc.perform(auth(get(assistant + "/analysis"), investigator))

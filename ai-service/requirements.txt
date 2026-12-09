@@ -4,4 +4,6 @@ pydantic==2.13.5
 pydantic-settings==2.16.0
 # Optional generative engine. Only used when ANTHROPIC_API_KEY is set AND AI_ALLOW_EXTERNAL_PROCESSING=true.
 anthropic==1.14.0
+google-auth[requests]==2.63.4
+httpx==0.28.1
 scikit-learn==1.8.0

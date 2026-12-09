@@ -1,0 +1,20 @@
+# Use with docker-compose.demo.yml for the isolated fictional investigations only.
+services:
+  ai-service:
+    environment:
+      GEMINI_KEY_RESOURCE: ${GEMINI_KEY_RESOURCE:?Set the replacement Gemini key resource name}
+      GEMINI_CREDENTIALS_FILE: /run/secrets/gemini_billing_reader
+    secrets:
+      - gemini_billing_reader
+    volumes:
+      - gemini-state:/app/state
+  backend:
+    environment:
+      APP_AI_GEMINI_NARRATIVES: "true"
+
+secrets:
+  gemini_billing_reader:
+    file: ${GEMINI_CREDENTIALS_HOST_FILE:?Set the path to read-only Google credentials}
+
+volumes:
+  gemini-state:

@@ -4,7 +4,8 @@ import { Link2, Network } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { StatusBadge } from '../../components/ui/Badge';
-import type { CaseRelationshipComparison, ComparisonCase, ComparisonEvidence, ComparisonSignal } from '../../types/api';
+import { NarrativeSummary } from '../investigation/NarrativeSummary';
+import type { CaseRelationshipComparison, ComparisonCase, ComparisonEvidence, ComparisonSignal, InvestigationNarrative } from '../../types/api';
 
 const signalLabels: Record<ComparisonSignal['type'], string> = {
   EXACT_IDENTIFIER: 'Exact identifier',
@@ -12,11 +13,12 @@ const signalLabels: Record<ComparisonSignal['type'], string> = {
   CORROBORATED_COMMUNICATION: 'Corroborated communication'
 };
 
-export function ComparisonSummary({ comparison, onOpenEvidence, showFullGraph, onToggleGraph }: {
+export function ComparisonSummary({ comparison, onOpenEvidence, showFullGraph, onToggleGraph, narrative }: {
   comparison: CaseRelationshipComparison;
   onOpenEvidence: (id: number) => void;
   showFullGraph: boolean;
   onToggleGraph: () => void;
+  narrative?: InvestigationNarrative;
 }) {
   const [selected, setSelected] = useState(0);
   const { first, second, firstRecords, secondRecords, totalSignals, exactSignals, signals } = comparison;
@@ -32,6 +34,7 @@ export function ComparisonSummary({ comparison, onOpenEvidence, showFullGraph, o
           {showFullGraph ? 'Hide full graph' : 'View full graph'}
         </Button>} />
       <CardBody className="space-y-4">
+        <NarrativeSummary narrative={narrative} onOpenEvidence={onOpenEvidence} />
         <div role="group" aria-label="Cross-case connection map" className="comparison-map" data-linked={Boolean(signal)} data-basis={signal?.basis}>
           <CaseNode investigation={first} records={firstRecords} />
           <div className="comparison-map-center">

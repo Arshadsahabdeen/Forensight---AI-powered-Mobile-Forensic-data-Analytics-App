@@ -2,6 +2,7 @@ package com.forensics.platform.controller;
 
 import com.forensics.platform.dto.RelationshipGraphDto;
 import com.forensics.platform.service.RelationshipGraphService;
+import com.forensics.platform.service.InvestigationNarrativeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,9 +17,11 @@ import java.util.List;
 public class RelationshipGraphController {
 
     private final RelationshipGraphService graphService;
+    private final InvestigationNarrativeService narratives;
 
-    public RelationshipGraphController(RelationshipGraphService graphService) {
+    public RelationshipGraphController(RelationshipGraphService graphService, InvestigationNarrativeService narratives) {
         this.graphService = graphService;
+        this.narratives = narratives;
     }
 
     @Operation(summary = "Explainable relationships between identifiers, people, locations and devices in a case")
@@ -38,5 +41,12 @@ public class RelationshipGraphController {
     @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
     public RelationshipGraphDto.Discovery relatedCases(@PathVariable Long caseId, Authentication authentication) {
         return graphService.discover(caseId, authentication);
+    }
+
+    @GetMapping("/narrative")
+    @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
+    public InvestigationNarrativeService.Narrative summarize(@PathVariable Long caseId, @RequestParam Long compareCaseId,
+                                                             Authentication authentication) {
+        return narratives.comparison(caseId, compareCaseId, authentication);
     }
 }

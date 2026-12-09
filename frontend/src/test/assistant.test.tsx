@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -44,6 +44,22 @@ function mount() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('Forensight Assistant', () => {
+  it('shows a Gemini interpretation with links to local evidence', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/cases/1/assistant/narrative') {
+        return { data: { status: 'GEMINI', points: [{ text: 'The observed timing warrants follow-up.', evidenceIds: [80] }] } };
+      }
+      if (url === '/cases/1/assistant/analysis') return { data: overview };
+      return new Promise(() => undefined);
+    });
+    const user = userEvent.setup();
+    mount();
+    await user.selectOptions(screen.getByLabelText('Case'), '1');
+    expect(await screen.findByText('The observed timing warrants follow-up.')).toBeVisible();
+    await user.click(within(screen.getByRole('region', { name: 'Gemini summary' })).getByRole('button', { name: 'Open evidence 80' }));
+    expect(await screen.findByRole('dialog', { name: 'Evidence record' })).toBeVisible();
+  });
+
   it('loads the selected case automatically and exposes the supporting record and related case', async () => {
     const requests = vi.spyOn(api, 'get').mockImplementation((url) => {
       if (url === '/cases/1/assistant/analysis') return Promise.resolve({ data: overview });
@@ -94,7 +110,8 @@ describe('Forensight Assistant', () => {
 
   it('allows retrying an unavailable analysis and refreshing the recovered briefing', async () => {
     let attempt = 0;
-    const request = vi.spyOn(api, 'get').mockImplementation(async () => {
+    const request = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/cases/1/assistant/narrative') return { data: { status: 'LOCAL', points: [] } };
       attempt += 1;
       if (attempt === 1) throw new Error('Service unavailable');
       return { data: attempt === 2 ? overview : { ...overview, summary: 'Updated after refresh.' } };
@@ -106,7 +123,7 @@ describe('Forensight Assistant', () => {
     expect(await screen.findByText(overview.summary)).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Refresh analysis' }));
     expect(await screen.findByText('Updated after refresh.')).toBeVisible();
-    await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(request.mock.calls.filter(([url]) => url === '/cases/1/assistant/analysis')).toHaveLength(3));
   });
 
   it('lets investigators edit a suggested question before submitting it', async () => {

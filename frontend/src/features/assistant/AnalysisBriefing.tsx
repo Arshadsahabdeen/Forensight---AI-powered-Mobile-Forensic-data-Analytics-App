@@ -5,13 +5,16 @@ import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Disclosure } from '../../components/ui/Disclosure';
 import { Alert, ErrorState, Skeleton } from '../../components/ui/Feedback';
 import { formatUtc } from '../../lib/format';
-import type { CaseAnalysis } from '../../types/api';
+import { NarrativeSummary } from '../investigation/NarrativeSummary';
+import type { CaseAnalysis, InvestigationNarrative } from '../../types/api';
 
-export function AnalysisOverview({ analysis, error, isFetching, onRefresh }: {
+export function AnalysisOverview({ analysis, error, isFetching, onRefresh, narrative, onOpenEvidence }: {
   analysis: CaseAnalysis | undefined;
   error: string | undefined;
   isFetching: boolean;
   onRefresh: () => void;
+  narrative?: InvestigationNarrative;
+  onOpenEvidence: (id: number) => void;
 }) {
   return (
     <Card>
@@ -29,6 +32,7 @@ export function AnalysisOverview({ analysis, error, isFetching, onRefresh }: {
         <CardBody className="space-y-3">
           {error && <Alert tone="warning" title="Could not refresh case analysis">{error}</Alert>}
           <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800">{analysis.summary}</p>
+          <NarrativeSummary narrative={narrative} onOpenEvidence={onOpenEvidence} />
           <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-600">
             <AnalysisCount label="Evidence records" count={analysis.evidenceCount} />
             <AnalysisCount label="Devices" count={analysis.deviceCount} />

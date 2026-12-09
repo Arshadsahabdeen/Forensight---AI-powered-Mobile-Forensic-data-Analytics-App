@@ -7,6 +7,7 @@ import type {
   AuditEntry,
   Bookmark,
   CaseAnalysis,
+  InvestigationNarrative,
   CaseDetail,
   RelatedCaseDiscovery,
   CaseListItem,
@@ -175,6 +176,11 @@ export const deleteFinding = async (caseId: number, id: number) => {
 // ---------- assistant
 export const getCaseAnalysis = async (caseId: number, signal?: AbortSignal) =>
   (await api.get<CaseAnalysis>(`/cases/${caseId}/assistant/analysis`, { signal })).data;
+export const getInvestigationNarrative = async (caseId: number, comparison: number | undefined, signal: AbortSignal) =>
+  (await api.get<InvestigationNarrative>(
+    comparison === undefined ? `/cases/${caseId}/assistant/narrative` : `/cases/${caseId}/correlations/narrative`,
+    { params: comparison === undefined ? undefined : { compareCaseId: comparison }, signal }
+  )).data;
 export const askAssistant = async (caseId: number, body: { task: AssistantTask; question?: string; deviceId?: number; maxRecords?: number }) =>
   (await api.post<AssistantResponse>(`/cases/${caseId}/assistant`, body)).data;
 export const getAssistantStatus = async () => (await api.get<AssistantStatus>('/assistant/status')).data;

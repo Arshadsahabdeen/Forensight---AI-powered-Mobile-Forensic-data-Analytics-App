@@ -556,6 +556,11 @@ export interface CaseAnalysis {
   limitations: string[];
 }
 
+export interface InvestigationNarrative {
+  status: 'GEMINI' | 'LOCAL' | 'LIMITED';
+  points: { text: string; evidenceIds: number[] }[];
+}
+
 export interface AssistantResponse {
   task: AssistantTask;
   engine: string;
