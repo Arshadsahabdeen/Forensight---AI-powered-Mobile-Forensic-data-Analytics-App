@@ -58,7 +58,9 @@ export function EvidenceMap({ points, movement, clusters, color, mode, trails, s
     const view = L.map(element, { center: [20, 0], zoom: 2, minZoom: 1, maxZoom: 19, scrollWheelZoom: false });
     map.current = view;
     view.attributionControl.setPrefix('Leaflet');
+    view.createPane('offline-basemap').style.zIndex = '180';
     for (const offset of [-360, 0, 360]) L.geoJSON(landShape, {
+      pane: 'offline-basemap',
       interactive: false, coordsToLatLng: ([longitude, latitude]) => L.latLng(latitude, longitude + offset),
       style: { color: '#758f89', weight: 1, fillColor: '#c1d0bc', fillOpacity: 1 }
     }).addTo(view);
