@@ -4,8 +4,12 @@ import com.forensics.platform.dto.EvidenceDtos.RelatedEvidenceResponse;
 import com.forensics.platform.dto.RelationshipGraphDto;
 import com.forensics.platform.dto.RelationshipGraphDto.CaseScope;
 import com.forensics.platform.entity.Evidence;
+import com.forensics.platform.entity.InvestigationCase;
 import com.forensics.platform.mapper.EvidenceMapper;
+import com.forensics.platform.repository.CaseRepository;
 import com.forensics.platform.repository.EvidenceRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -28,12 +32,17 @@ import java.util.Objects;
 public class RelationshipGraphService {
 
     private static final int MAX_RELATED = 50;
+    private static final int MAX_COMPARISON_RECORDS = 2_500;
+    private static final int MAX_DISCOVERY_CASES = 24;
+    private static final int MAX_DISCOVERY_RECORDS = 12_000;
 
     private final EvidenceRepository evidenceRepository;
+    private final CaseRepository caseRepository;
     private final CaseAccessService caseAccessService;
 
-    public RelationshipGraphService(EvidenceRepository evidenceRepository, CaseAccessService caseAccessService) {
+    public RelationshipGraphService(EvidenceRepository evidenceRepository, CaseRepository caseRepository, CaseAccessService caseAccessService) {
         this.evidenceRepository = evidenceRepository;
+        this.caseRepository = caseRepository;
         this.caseAccessService = caseAccessService;
     }
 
@@ -54,7 +63,7 @@ public class RelationshipGraphService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid case ID");
             }
             var investigation = caseAccessService.requireViewable(selectedCase, authentication);
-            scopes.add(new CaseScope(investigation.getId(), investigation.getCaseNumber(), investigation.getTitle()));
+            scopes.add(scope(investigation));
         }
         if (windowMinutes < 0 || windowMinutes > 24 * 60) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "windowMinutes must be between 0 and 1440");
@@ -65,7 +74,7 @@ public class RelationshipGraphService {
         if (cases.size() > 1 && deviceId != null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select all devices when comparing cases");
         }
-        if (cases.size() > 1 && evidenceRepository.countForCases(cases) > 2500) {
+        if (cases.size() > 1 && evidenceRepository.countForCases(cases) > MAX_COMPARISON_RECORDS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cross-case comparison supports up to 2500 evidence records");
         }
         List<Evidence> evidence = new ArrayList<>();
@@ -78,6 +87,48 @@ public class RelationshipGraphService {
         evidence = evidence.stream().sorted(Comparator.comparing(Evidence::getId)).toList();
         return CorrelationEngine.build(evidence, new CorrelationEngine.Options(caseId, deviceId, includeEvents,
                 Duration.ofMinutes(windowMinutes), maxEntities), scopes);
+    }
+
+    @Transactional(readOnly = true)
+    public RelationshipGraphDto.Discovery discover(Long caseId, Authentication authentication) {
+        CaseScope primary = scope(caseAccessService.requireViewable(caseId, authentication));
+        var candidates = caseRepository.findAll((root, query, cb) -> cb.and(cb.notEqual(root.get("id"), caseId),
+                        caseAccessService.restrictToViewableCases(root, cb, authentication)),
+                PageRequest.of(0, MAX_DISCOVERY_CASES, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.asc("id"))));
+        long count = evidenceRepository.countForCases(List.of(caseId));
+        if (candidates.isEmpty() || count > MAX_COMPARISON_RECORDS) {
+            return new RelationshipGraphDto.Discovery(candidates.getTotalElements(), 0, !candidates.isEmpty(), List.of());
+        }
+        List<Evidence> primaryRecords = evidenceRepository.findAllForCase(caseId);
+        var matches = new ArrayList<RelationshipGraphDto.RelatedCase>();
+        int scanned = 0;
+        long recordsExamined = 0;
+        for (var candidate : candidates) {
+            long candidateCount = evidenceRepository.countForCases(List.of(candidate.getId()));
+            long pairSize = primaryRecords.size() + candidateCount;
+            if (pairSize > MAX_COMPARISON_RECORDS || recordsExamined + pairSize > MAX_DISCOVERY_RECORDS) continue;
+            var records = new ArrayList<>(primaryRecords);
+            records.addAll(evidenceRepository.findAllForCase(candidate.getId()));
+            if (records.size() > MAX_COMPARISON_RECORDS || recordsExamined + records.size() > MAX_DISCOVERY_RECORDS) continue;
+            records.sort(Comparator.comparing(Evidence::getId));
+            var pair = CorrelationEngine.build(records,
+                    new CorrelationEngine.Options(caseId, null, false, Duration.ZERO, 10),
+                    List.of(primary, scope(candidate))).comparisons().getFirst();
+            scanned++;
+            recordsExamined += records.size();
+            if (pair.totalSignals() > 0) {
+                matches.add(new RelationshipGraphDto.RelatedCase(pair.second(), pair.totalSignals(), pair.exactSignals(),
+                        pair.signals().stream().limit(3).map(RelationshipGraphDto.ComparisonSignal::label).toList()));
+            }
+        }
+        matches.sort(Comparator.comparingLong(RelationshipGraphDto.RelatedCase::exactSignals).reversed()
+                .thenComparing(Comparator.comparingInt(RelationshipGraphDto.RelatedCase::totalSignals).reversed())
+                .thenComparing(match -> match.investigation().caseNumber()));
+        return new RelationshipGraphDto.Discovery(candidates.getTotalElements(), scanned, scanned < candidates.getTotalElements(), matches);
+    }
+
+    private static CaseScope scope(InvestigationCase investigation) {
+        return new CaseScope(investigation.getId(), investigation.getCaseNumber(), investigation.getTitle());
     }
 
     /**

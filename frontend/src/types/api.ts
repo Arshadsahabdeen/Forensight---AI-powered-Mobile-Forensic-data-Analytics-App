@@ -452,6 +452,18 @@ export interface CaseRelationshipComparison {
   signals: ComparisonSignal[];
 }
 
+export interface RelatedCaseDiscovery {
+  accessibleCases: number;
+  casesScanned: number;
+  limited: boolean;
+  relatedCases: {
+    investigation: ComparisonCase;
+    totalSignals: number;
+    exactSignals: number;
+    signalLabels: string[];
+  }[];
+}
+
 // ---------- workspace
 export type FindingBasis = 'VERIFIED_FACT' | 'INFERENCE' | 'AI_SUGGESTED';
 export type Significance = 'LOW' | 'MEDIUM' | 'HIGH';

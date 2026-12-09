@@ -54,8 +54,13 @@ describe('Forensight Assistant', () => {
     expect(requests).not.toHaveBeenCalledWith('/cases/1/assistant/analysis', expect.anything());
     await user.selectOptions(screen.getByLabelText('Case'), '1');
     expect(await screen.findByText('One dated observation in the first case.')).toBeVisible();
+    expect(screen.getByText('The call time does not establish causation.')).not.toBeVisible();
+    const section = (title: string) => screen.getByText((_, node) => node?.tagName === 'SUMMARY' && !!node.textContent?.startsWith(title));
+    await user.click(section('Evidence limitations'));
     expect(screen.getByText('The call time does not establish causation.')).toBeVisible();
+    await user.click(section('Related cases'));
     expect(screen.getByRole('link', { name: 'Open related case TEST-2' })).toHaveAttribute('href', '/cases/2?tab=assistant');
+    await user.click(section('Timeline'));
     await user.click(screen.getByRole('button', { name: 'Open evidence 80' }));
     expect(await screen.findByRole('dialog', { name: 'Evidence record' })).toBeVisible();
     expect(requests).toHaveBeenCalledWith('/evidence/80');

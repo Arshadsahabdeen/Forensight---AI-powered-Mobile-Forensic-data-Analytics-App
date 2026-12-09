@@ -40,12 +40,16 @@ export function RelationshipExplorer({ caseId, devices, compareCaseId, onCompare
 }) {
   const [deviceId, setDeviceId] = useState('');
   const [expandedComparison, setExpandedComparison] = useState<number>();
+  const [showCaseGraph, setShowCaseGraph] = useState(!onCompareCase || Boolean(initialSearch));
   const [includeEvents, setIncludeEvents] = useState(false);
   const [windowMinutes, setWindowMinutes] = useState(15);
   const [types, setTypes] = useState<Set<EntityType>>(new Set(TYPES));
   const [basis, setBasis] = useState<'ALL' | 'VERIFIED_RECORD' | 'INFERRED'>('ALL');
   const [search, setSearch] = useState(initialSearch);
-  useEffect(() => setSearch(initialSearch), [initialSearch]);
+  useEffect(() => {
+    setSearch(initialSearch);
+    if (initialSearch) setShowCaseGraph(true);
+  }, [initialSearch]);
   const [focus, setFocus] = useState<string | null>(null);
   const [hops, setHops] = useState(1);
   const [selection, setSelection] = useState<Selection>(null);
@@ -54,10 +58,11 @@ export function RelationshipExplorer({ caseId, devices, compareCaseId, onCompare
 
   const graph = useQuery({
     queryKey: ['correlations', caseId, compareCaseId, deviceId, includeEvents, windowMinutes],
+    enabled: showCaseGraph || compareCaseId !== undefined,
     queryFn: () => getCorrelations(caseId, { deviceId: deviceId && !compareCaseId ? Number(deviceId) : undefined, includeEvents, windowMinutes, compareCaseIds: compareCaseId ? String(compareCaseId) : undefined })
   });
   const comparison = graph.data?.comparisons?.[0];
-  const fullGraphVisible = !comparison || expandedComparison === compareCaseId;
+  const fullGraphVisible = compareCaseId === undefined ? showCaseGraph : expandedComparison === compareCaseId;
 
   const entityById = useMemo(() => new Map((graph.data?.entities ?? []).map((entity) => [entity.id, entity])), [graph.data]);
 
@@ -113,7 +118,8 @@ export function RelationshipExplorer({ caseId, devices, compareCaseId, onCompare
     <div className="space-y-4">
       <Card>
         {onCompareCase && <div className={`px-4 pt-4 ${fullGraphVisible ? '' : 'pb-4'}`}>
-          <Field label="Compare with another case">
+          <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1"><Field label="Compare with another case">
             {({ id }) => <CasePicker id={id} label="Compare with another case" value={compareCaseId} excludeCaseId={caseId} onChange={(next) => {
               onCompareCase(next);
               setExpandedComparison(undefined);
@@ -122,7 +128,11 @@ export function RelationshipExplorer({ caseId, devices, compareCaseId, onCompare
               setSelection(null);
               setEvidenceId(null);
             }} />}
-          </Field>
+          </Field></div>
+          {compareCaseId === undefined && <Button variant="secondary" aria-expanded={showCaseGraph} onClick={() => setShowCaseGraph((value) => !value)}>
+            {showCaseGraph ? 'Hide case graph' : 'View case graph'}
+          </Button>}
+          </div>
         </div>}
         {fullGraphVisible && <>
         <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-4">
@@ -182,6 +192,9 @@ export function RelationshipExplorer({ caseId, devices, compareCaseId, onCompare
       {comparison && <ComparisonSummary key={comparison.first.id + ':' + comparison.second.id} comparison={comparison}
         onOpenEvidence={setEvidenceId} showFullGraph={fullGraphVisible}
         onToggleGraph={() => setExpandedComparison(fullGraphVisible ? undefined : compareCaseId)} />}
+      {compareCaseId !== undefined && !comparison && (graph.isError
+        ? <Card><ErrorState message={friendlyError(graph.error)} onRetry={() => void graph.refetch()} /></Card>
+        : <p role="status" className="text-sm text-slate-600">Comparing case evidence…</p>)}
       {fullGraphVisible && graph.data && <Alert tone="info">{graph.data.disclaimer}</Alert>}
       {fullGraphVisible && graph.data?.truncated && <Alert tone="warning">The graph was limited to the most connected entities. Filter by device or focus on an entity to see more.</Alert>}
 

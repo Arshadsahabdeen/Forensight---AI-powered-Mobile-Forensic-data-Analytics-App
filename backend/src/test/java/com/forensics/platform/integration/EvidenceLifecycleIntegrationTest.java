@@ -248,6 +248,13 @@ class EvidenceLifecycleIntegrationTest extends IntegrationTestSupport {
         assertThat(comparisons.get(0).path("signals").findValuesAsText("type"))
                 .contains("EXACT_IDENTIFIER", "POSSIBLE_IDENTITY");
         assertThat(combined.get("evidenceConsidered").asInt()).isGreaterThan(single.get("evidenceConsidered").asInt());
+
+        var discovery = body(mvc.perform(auth(get(path + "/related-cases"), investigator))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(discovery.path("relatedCases").findValuesAsText("id"))
+                .contains(Long.toString(second)).doesNotContain(Long.toString(first), Long.toString(restricted));
+        mvc.perform(auth(get("/api/v1/cases/" + restricted + "/correlations/related-cases"), investigator))
+                .andExpect(status().isForbidden());
     }
 
     private byte[] withSharedIdentifiers(String fixture) throws Exception {

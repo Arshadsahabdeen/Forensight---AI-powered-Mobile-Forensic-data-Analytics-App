@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Download, MapPin, Maximize2, Minimize2, Pause, Play, ScanLine } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
-import { Card, CardBody, CardHeader, KeyValueList, Stat } from '../../components/ui/Card';
+import { Card, CardBody, CardHeader, KeyValueList } from '../../components/ui/Card';
 import { Alert, EmptyState } from '../../components/ui/Feedback';
 import { Checkbox, Field, Input, SearchInput, Select } from '../../components/ui/Input';
 import { Tabs } from '../../components/ui/Tabs';
@@ -17,7 +17,7 @@ import {
   ResetButton, toUtc, UtcField, WorkflowLinks, type Scope
 } from '../investigation/common';
 import { EvidenceMap } from './EvidenceMap';
-import { geo, type Cluster, type CoOccurrence, type MovementDevice, type Point } from './geospatialApi';
+import { geo, type Cluster, type CoOccurrence, type GeoAnalytics, type MovementDevice, type Point } from './geospatialApi';
 
 const PAGE_SIZE = 25;
 const PALETTE = ['#2563eb', '#b45309', '#047857', '#7c3aed', '#be185d', '#0e7490', '#b91c1c', '#4d7c0f'];
@@ -36,6 +36,7 @@ export default function GeospatialPage() {
 
 function GeospatialWorkspace({ caseId, devices, initialDevice, initialSearch }: Scope) {
   const [fields, setFields] = useState({ ...DEFAULTS, deviceId: initialDevice, search: initialSearch });
+  const [showFilters, setShowFilters] = useState(Boolean(initialDevice || initialSearch));
   const [tab, setTab] = useState('records');
   const [page, setPage] = useState(0);
   const [matchPage, setMatchPage] = useState(0);
@@ -120,11 +121,14 @@ function GeospatialWorkspace({ caseId, devices, initialDevice, initialSearch }: 
   }, [points]);
 
   return <div className="space-y-4">
+    {validRange && <QueryBody query={summary}>{(data) => <LocationSummary data={data} />}</QueryBody>}
     <WorkflowLinks caseId={caseId} deviceId={fields.deviceId} links={[
       { to: '/timeline', label: 'Investigation timeline' }, { to: '/relationships', label: 'Relationship explorer' },
       { to: '/communications', label: 'Communication Intelligence' }, { to: '/evidence', label: 'Evidence search' }
     ]} />
     <Card><CardHeader title="Location evidence scope" actions={<>
+      <Button variant="secondary" aria-expanded={showFilters} aria-controls="location-evidence-filters"
+        onClick={() => setShowFilters((value) => !value)}>{showFilters ? 'Hide filters' : 'Show filters'}</Button>
       <ResetButton onClick={() => {
         change(DEFAULTS); setRadius(100); setMinimum(3); setRange(100); setMinutes(15); setGap(60);
         setMode('markers'); setTrails(true); setShowClusters(true);
@@ -132,7 +136,7 @@ function GeospatialWorkspace({ caseId, devices, initialDevice, initialSearch }: 
       <Button variant="secondary" icon={<Download className="h-4 w-4" />} disabled={!validRange || !summary.data?.locationCount}
         loading={exported.isPending} onClick={() => exported.mutate()}>Export locations</Button>
     </>} />
-      <CardBody className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      {showFilters && <div id="location-evidence-filters"><CardBody className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <DeviceField devices={devices} value={fields.deviceId} onChange={(deviceId) => change({ ...fields, deviceId })} />
         <Field label="Artifact type">{(props) => <Select {...props} value={fields.artifactType}
           onChange={(event) => change({ ...fields, artifactType: event.target.value })}>
@@ -142,20 +146,9 @@ function GeospatialWorkspace({ caseId, devices, initialDevice, initialSearch }: 
         <UtcField label="To" value={fields.endTime} onChange={(endTime) => change({ ...fields, endTime })} />
         <Field label="Search location evidence">{(props) => <SearchInput {...props} value={fields.search}
           onChange={(event) => change({ ...fields, search: event.target.value })} placeholder="Source or place" />}</Field>
-      </CardBody>
+      </CardBody></div>}
     </Card>
     {!validRange ? <Alert tone="warning">Choose an end time after the start time.</Alert> : <>
-      <QueryBody query={summary}>{(data) => <>
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-          <Stat label="Location records" value={data.locationCount.toLocaleString()} />
-          <Stat label="Devices with locations" value={data.deviceCount.toLocaleString()} />
-          <Stat label="Activity zones" value={data.clusterCount.toLocaleString()} />
-          <Stat label="Observed displacement" value={distance(data.totalDistanceMeters)} />
-          <Stat label="Potential co-occurrences" value={data.coOccurrenceCount.toLocaleString()} />
-        </div>
-        {data.analysisTruncated && <Alert tone="warning">The analysis reached a processing limit. Narrow the evidence scope for complete movement, clustering and co-occurrence results.</Alert>}
-      </>}</QueryBody>
-
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_19rem]">
         <Card className={expanded ? 'fixed inset-2 z-50 flex flex-col overflow-auto shadow-overlay sm:inset-6' : 'overflow-hidden'}>
           <CardHeader title="Evidence map" description={mode === 'density' ? 'Colors show the relative concentration of plotted observations.' : 'Select a marker to inspect its source record.'}
@@ -273,6 +266,35 @@ function GeospatialWorkspace({ caseId, devices, initialDevice, initialSearch }: 
     </>}
     <EvidenceDrawer evidenceId={evidenceId} onClose={() => setEvidenceId(null)} onSelect={setEvidenceId} />
   </div>;
+}
+
+function LocationSummary({ data }: { data: GeoAnalytics }) {
+  const days = Object.keys(data.byDay).sort();
+  const date = (day: string) => new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric'
+  }).format(new Date(day + 'T00:00:00Z'));
+  const coverage = days.length > 1 ? `${date(days[0])} to ${date(days[days.length - 1])} (UTC)`
+    : days.length === 1 ? `${date(days[0])} (UTC)` : 'No dated location observations in this scope.';
+  const metrics = [
+    ['Location records', data.locationCount.toLocaleString()], ['Devices with locations', data.deviceCount.toLocaleString()],
+    ['Activity zones', data.clusterCount.toLocaleString()], ['Observed displacement', distance(data.totalDistanceMeters)],
+    ['Potential co-occurrences', data.coOccurrenceCount.toLocaleString()]
+  ];
+  return (
+    <Card>
+      <CardHeader title="Location summary" description={coverage} />
+      <CardBody className="space-y-3">
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+          {metrics.map(([label, value]) => <div key={label}>
+            <dt className="text-xs text-slate-600">{label}</dt>
+            <dd className="mt-1 text-lg font-semibold tabular-nums text-slate-950">{value}</dd>
+          </div>)}
+        </dl>
+        <p className="text-xs text-slate-600">Co-occurrences indicate recorded device proximity. Confirm who was present using other evidence.</p>
+        {data.analysisTruncated && <Alert tone="warning">The analysis reached a processing limit. Narrow the evidence scope for complete movement, clustering and co-occurrence results.</Alert>}
+      </CardBody>
+    </Card>
+  );
 }
 
 function PointDetails({ point, onOpen }: { point: Point; onOpen: (id: number) => void }) {

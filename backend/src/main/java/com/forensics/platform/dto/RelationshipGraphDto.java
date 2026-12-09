@@ -61,4 +61,8 @@ public record RelationshipGraphDto(
                                    CitationGroup firstEvidence, CitationGroup secondEvidence) {}
 
     public record CitationGroup(int count, List<Long> evidenceIds) {}
+
+    public record Discovery(long accessibleCases, int casesScanned, boolean limited, List<RelatedCase> relatedCases) {}
+
+    public record RelatedCase(CaseScope investigation, int totalSignals, long exactSignals, List<String> signalLabels) {}
 }

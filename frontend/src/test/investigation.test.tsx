@@ -8,6 +8,8 @@ import { ToastProvider } from '../components/ui/Toast';
 import CommunicationsPage from '../features/communications/CommunicationsPage';
 import { communications, type Anomaly, type Stats } from '../features/communications/communicationsApi';
 import GeospatialPage from '../features/geospatial/GeospatialPage';
+import RelationshipsPage from '../features/relationships/RelationshipsPage';
+import { api } from '../services/api';
 import { geo, type Point } from '../features/geospatial/geospatialApi';
 
 vi.mock('../features/evidence/EvidenceDrawer', () => ({
@@ -43,6 +45,30 @@ function mount(page: ReactNode, path: string, canEdit = true) {
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+describe('Relationships', () => {
+  it('automatically scans the selected case and opens a suggested comparison', async () => {
+    const request = vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/cases/1/correlations/related-cases') return { data: {
+        accessibleCases: 1, casesScanned: 1, limited: false,
+        relatedCases: [{ investigation: { id: 2, caseNumber: 'CHECK', title: 'Comparison case' }, totalSignals: 1, exactSignals: 1, signalLabels: ['+12025550130'] }]
+      } };
+      if (url === '/cases/1/correlations') return { data: {
+        entities: [], relationships: [], comparisons: [{
+          first: { id: 1, caseNumber: 'TEST', title: 'Test case' }, second: { id: 2, caseNumber: 'CHECK', title: 'Comparison case' },
+          firstRecords: 12, secondRecords: 14, totalSignals: 0, exactSignals: 0, signals: []
+        }]
+      } };
+      throw new Error('Unexpected API call ' + url);
+    });
+    mount(<RelationshipsPage />, '/relationships');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('link', { name: 'Compare with Comparison case' }));
+    expect(await screen.findByText('These cases are not related based on the available evidence.')).toBeVisible();
+    expect(request).toHaveBeenCalledWith('/cases/1/correlations/related-cases', expect.anything());
+    expect(request).toHaveBeenCalledWith('/cases/1/correlations', expect.objectContaining({ params: expect.objectContaining({ compareCaseIds: '2' }) }));
+  });
+});
 
 describe('Geospatial Investigation', () => {
   it('opens original evidence and seeks across a flagged location gap', async () => {

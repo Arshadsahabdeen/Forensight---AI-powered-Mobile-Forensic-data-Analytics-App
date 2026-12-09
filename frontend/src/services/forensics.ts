@@ -8,6 +8,7 @@ import type {
   Bookmark,
   CaseAnalysis,
   CaseDetail,
+  RelatedCaseDiscovery,
   CaseListItem,
   CaseRequest,
   CaseResponse,
@@ -142,6 +143,8 @@ export interface TimelineQuery {
 export const getTimeline = async (params: TimelineQuery) => (await api.get<TimelineResponse>('/timeline', { params: compact(params) })).data;
 export const getCorrelations = async (caseId: number, params: { deviceId?: number; includeEvents?: boolean; windowMinutes?: number; compareCaseIds?: string }) =>
   (await api.get<CorrelationGraph>(`/cases/${caseId}/correlations`, { params: compact(params) })).data;
+export const discoverRelatedCases = async (caseId: number, signal: AbortSignal) =>
+  (await api.get<RelatedCaseDiscovery>(`/cases/${caseId}/correlations/related-cases`, { signal })).data;
 
 // ---------- workspace
 export const getWorkspace = async (caseId: number) => (await api.get<Workspace>(`/cases/${caseId}/workspace`)).data;

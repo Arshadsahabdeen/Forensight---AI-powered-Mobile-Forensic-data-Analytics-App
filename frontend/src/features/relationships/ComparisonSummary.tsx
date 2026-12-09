@@ -42,9 +42,11 @@ export function ComparisonSummary({ comparison, onOpenEvidence, showFullGraph, o
           <CaseNode investigation={second} records={secondRecords} />
         </div>
 
-        {!signal ? <p className="text-sm text-slate-600">
-          No exact identifiers, corroborated communications, or possible identity links were found between these cases.
-        </p> : <>
+        {!signal ? <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <h3 className="text-sm font-semibold text-slate-950">{firstRecords && secondRecords
+            ? 'These cases are not related based on the available evidence.' : 'Insufficient evidence to assess a relationship.'}</h3>
+          <p className="mt-1 text-sm text-slate-600">No exact identifiers, corroborated communications, or possible identity links were found between these cases.</p>
+        </div> : <>
           <p className="text-sm text-slate-700">
             {exactSignals} exact {exactSignals === 1 ? 'identifier' : 'identifiers'} · {inferred} inferred {inferred === 1 ? 'signal' : 'signals'}
             {signals.length < totalSignals ? ` · Showing ${signals.length} of ${totalSignals}` : ''}

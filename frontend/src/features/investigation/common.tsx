@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { CasePicker } from '../../components/common/CasePicker';
+import { CasePicker, useCasePickerOptions } from '../../components/common/CasePicker';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/Feedback';
@@ -15,18 +15,22 @@ import type { CaseDetail } from '../../types/api';
 export type Scope = { caseId: number; devices: CaseDetail['devices']; initialDevice: string; canEdit: boolean; incident: string; initialSearch: string };
 export type Count = { label: string; count: number };
 
-export function InvestigationPage({ title, description, children }: {
-  title: string; description: string; children: (scope: Scope) => ReactNode;
+export function InvestigationPage({ title, description, children, autoSelectFirst = false }: {
+  title: string; description: string; children: (scope: Scope) => ReactNode; autoSelectFirst?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
   const id = Number(params.get('caseId'));
-  const caseId = Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  const useDefault = autoSelectFirst && !params.has('caseId');
+  const available = useCasePickerOptions(useDefault);
+  const caseId = Number.isSafeInteger(id) && id > 0 ? id : useDefault ? available.data?.items[0]?.id : undefined;
   const detail = useQuery({ queryKey: ['case', caseId], queryFn: () => getCase(caseId!), enabled: caseId !== undefined });
   return <>
     <PageHeader title={title} description={description}
       back={caseId ? { to: '/cases/' + caseId, label: 'Back to case' } : undefined}
-      actions={<CasePicker value={caseId} className="w-full sm:w-72" onChange={(next) => setParams(next ? { caseId: String(next) } : {}, { replace: true })} />} />
-    {!caseId && <Card><EmptyState title="Select a case" description="Choose a case to investigate evidence from its registered devices." /></Card>}
+      actions={<CasePicker value={caseId} className="w-full sm:w-72" onChange={(next) =>
+        setParams(next || autoSelectFirst ? { caseId: next ? String(next) : '' } : {}, { replace: true })} />} />
+    {!caseId && (useDefault && available.isLoading ? <Skeleton className="h-32" />
+      : <Card><EmptyState title="Select a case" description="Choose a case to investigate evidence from its registered devices." /></Card>)}
     {caseId && <QueryBody query={detail}>{(data) => children({
       caseId, devices: data.devices, canEdit: data.canEdit,
       initialDevice: data.devices.some((device) => String(device.id) === params.get('deviceId')) ? params.get('deviceId')! : '',

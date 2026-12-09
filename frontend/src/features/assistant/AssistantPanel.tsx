@@ -4,6 +4,7 @@ import { FilePlus2, Sparkles } from 'lucide-react';
 import { askAssistant, getAssistantStatus, getCaseAnalysis } from '../../services/forensics';
 import { friendlyError } from '../../services/errors';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
+import { Disclosure } from '../../components/ui/Disclosure';
 import { Button } from '../../components/ui/Button';
 import { Field, Select, Textarea } from '../../components/ui/Input';
 import { Alert, Skeleton } from '../../components/ui/Feedback';
@@ -70,19 +71,11 @@ export function AssistantPanel({ caseId, canCreateFindings, devices, initialSear
     <div className="space-y-4">
       <AnalysisOverview analysis={analysis.data} error={analysis.isError ? friendlyError(analysis.error) : undefined}
         isFetching={analysis.isFetching} onRefresh={() => void analysis.refetch()} />
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,23rem)_minmax(0,1fr)]">
-        <div className="space-y-4">
+      <div className="space-y-4">
           <Card>
             <CardHeader title="Ask about this case" />
             <CardBody>
               <form onSubmit={submit} className="space-y-4" noValidate>
-                <Field label="Task" hint={definition.hint}>
-                  {(props) => (
-                    <Select {...props} value={task} onChange={(event) => { setTask(event.target.value as AssistantTask); setError(''); }}>
-                      {TASKS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-                    </Select>
-                  )}
-                </Field>
                 <Field label={definition.needsQuestion ? 'Question or search text' : 'Focus (optional)'} error={error || undefined}>
                   {(props) => (
                     <Textarea {...props} rows={3} maxLength={1000} value={question} onChange={(event) => { setQuestion(event.target.value); setError(''); }}
@@ -99,44 +92,42 @@ export function AssistantPanel({ caseId, canCreateFindings, devices, initialSear
                     ))}
                   </div>
                 )}
-                <Field label="Device">
-                  {(props) => (
-                    <Select {...props} value={deviceId} onChange={(event) => setDeviceId(event.target.value)}>
-                      <option value="">All devices in the case</option>
-                      {devices.map((device) => <option key={device.id} value={device.id}>{device.deviceName}</option>)}
-                    </Select>
-                  )}
-                </Field>
-                <Button type="submit" className="w-full" loading={run.isPending} icon={<Sparkles className="h-4 w-4" aria-hidden />}>
+                {status.data?.engine === 'llm' && <p className="text-xs text-amber-800">This task can send selected evidence records to the configured external model provider.</p>}
+                <div className="rounded-lg border border-slate-200">
+                  <Disclosure title="Task, device and engine" hint={task !== 'ASK' ? definition.label : undefined}>
+                    <CardBody className="grid gap-4 sm:grid-cols-2">
+                      <Field label="Task" hint={definition.hint}>
+                        {(props) => <Select {...props} value={task} onChange={(event) => { setTask(event.target.value as AssistantTask); setError(''); }}>
+                          {TASKS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                        </Select>}
+                      </Field>
+                      <Field label="Device">
+                        {(props) => <Select {...props} value={deviceId} onChange={(event) => setDeviceId(event.target.value)}>
+                          <option value="">All devices in the case</option>
+                          {devices.map((device) => <option key={device.id} value={device.id}>{device.deviceName}</option>)}
+                        </Select>}
+                      </Field>
+                      <div className="space-y-1 sm:col-span-2">
+                        {status.isLoading && <Skeleton className="h-5 w-32" />}
+                        {status.data && <>
+                          <StatusBadge value={status.data.reachable ? 'SUCCEEDED' : 'FAILED'} label={status.data.reachable ? 'AI service reachable' : 'AI service unreachable'} />{' '}
+                          <Badge tone={status.data.engine === 'llm' ? 'brand' : 'neutral'}>{status.data.engine === 'llm' ? `Generative (${status.data.model})` : humanize(status.data.engine)}</Badge>
+                          <p className="text-xs text-slate-600">{status.data.message}</p>
+                        </>}
+                      </div>
+                    </CardBody>
+                  </Disclosure>
+                </div>
+                <div className="flex justify-end"><Button type="submit" loading={run.isPending} icon={<Sparkles className="h-4 w-4" aria-hidden />}>
                   {task === 'ASK' ? 'Ask question' : 'Run task'}
-                </Button>
+                </Button></div>
                 {run.isError && <Alert tone="danger" title="Could not complete this task">{friendlyError(run.error)}</Alert>}
               </form>
             </CardBody>
           </Card>
-          <Card>
-            <CardHeader title="Engine status" />
-            <CardBody className="space-y-2 text-sm">
-              {status.isLoading && <Skeleton className="h-12" />}
-              {status.data && (
-                <>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <StatusBadge value={status.data.reachable ? 'SUCCEEDED' : 'FAILED'} label={status.data.reachable ? 'AI service reachable' : 'AI service unreachable'} />
-                    <Badge tone={status.data.engine === 'llm' ? 'brand' : 'neutral'}>{status.data.engine === 'llm' ? `Generative (${status.data.model})` : humanize(status.data.engine)}</Badge>
-                  </div>
-                  <p className="text-xs text-slate-600">{status.data.message}</p>
-                  {status.data.engine === 'llm' && <p className="text-xs text-amber-800">Selected evidence records are sent to the configured external model provider.</p>}
-                </>
-              )}
-            </CardBody>
-          </Card>
-        </div>
-
-        <div className="min-w-0 space-y-4">
           {run.isPending && <Card><CardBody><p role="status" className="mb-2 text-sm text-slate-600">Reviewing case evidence…</p><Skeleton className="h-24" /></CardBody></Card>}
           {result && <AssistantResult result={result} canCreateFindings={canCreateFindings} onOpenEvidence={setEvidenceId} onCreateFinding={setFindingFrom} />}
           {analysis.data && <AnalysisSections analysis={analysis.data} onOpenEvidence={setEvidenceId} />}
-        </div>
       </div>
 
       <EvidenceDrawer evidenceId={evidenceId} onClose={() => setEvidenceId(null)} onSelect={setEvidenceId} />
@@ -182,9 +173,9 @@ function AssistantResult({ result, canCreateFindings, onOpenEvidence, onCreateFi
         </CardBody>
       </Card>
 
+      <Card><div className="divide-y divide-slate-100">
       {result.statements.length > 0 && (
-        <Card>
-          <CardHeader title="Statements" description="Each statement lists the records it is based on." />
+        <Disclosure title="Supporting statements" hint={String(result.statements.length)}>
           <ul className="record-scroll divide-y divide-slate-100" tabIndex={0} aria-label="Cited evidence">
             {result.statements.map((statement, index) => (
               <li key={index} className="px-5 py-3">
@@ -201,12 +192,11 @@ function AssistantResult({ result, canCreateFindings, onOpenEvidence, onCreateFi
               </li>
             ))}
           </ul>
-        </Card>
+        </Disclosure>
       )}
 
       {result.citations.length > 0 && (
-        <Card>
-          <CardHeader title="Cited records" description="Snippets come from the stored records." />
+        <Disclosure title="Cited records" hint={String(result.citations.length)}>
           <ul className="record-scroll divide-y divide-slate-100" tabIndex={0} aria-label="Supporting records">
             {result.citations.map((citation) => (
               <li key={citation.evidenceId}>
@@ -223,12 +213,11 @@ function AssistantResult({ result, canCreateFindings, onOpenEvidence, onCreateFi
               </li>
             ))}
           </ul>
-        </Card>
+        </Disclosure>
       )}
 
       {result.entities.length > 0 && (
-        <Card>
-          <CardHeader title="Entities" />
+        <Disclosure title="Entities" hint={String(result.entities.length)}>
           <CardBody>
             <ul className="grid gap-2 sm:grid-cols-2">
               {result.entities.map((entity) => (
@@ -244,15 +233,16 @@ function AssistantResult({ result, canCreateFindings, onOpenEvidence, onCreateFi
               ))}
             </ul>
           </CardBody>
-        </Card>
+        </Disclosure>
       )}
 
-      <Card>
+      <Disclosure title="Answer limitations" hint={result.limitations.length ? String(result.limitations.length) : undefined}>
         <CardBody className="space-y-2 text-xs text-slate-600">
           {result.limitations.map((item, index) => <p key={index}>• {item}</p>)}
           <p className="text-slate-500">{result.disclaimer}</p>
         </CardBody>
-      </Card>
+      </Disclosure>
+      </div></Card>
     </>
   );
 }

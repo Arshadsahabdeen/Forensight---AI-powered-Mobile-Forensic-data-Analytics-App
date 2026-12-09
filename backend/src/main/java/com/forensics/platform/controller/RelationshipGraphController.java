@@ -33,4 +33,10 @@ public class RelationshipGraphController {
                                              Authentication authentication) {
         return graphService.buildCaseGraph(caseId, compareCaseIds, deviceId, includeEvents, windowMinutes, maxEntities, authentication);
     }
+
+    @GetMapping("/related-cases")
+    @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
+    public RelationshipGraphDto.Discovery relatedCases(@PathVariable Long caseId, Authentication authentication) {
+        return graphService.discover(caseId, authentication);
+    }
 }

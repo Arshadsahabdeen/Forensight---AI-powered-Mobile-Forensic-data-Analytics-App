@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
+import { Disclosure } from '../../components/ui/Disclosure';
 import { Alert, ErrorState, Skeleton } from '../../components/ui/Feedback';
 import { formatUtc } from '../../lib/format';
 import type { CaseAnalysis } from '../../types/api';
@@ -33,7 +34,9 @@ export function AnalysisOverview({ analysis, error, isFetching, onRefresh }: {
             <AnalysisCount label="Devices" count={analysis.deviceCount} />
             <AnalysisCount label="Source files" count={analysis.fileCount} />
           </dl>
-          <p className="text-xs text-slate-500">Generated <time dateTime={analysis.generatedAt}>{formatUtc(analysis.generatedAt)}</time></p>
+          <p className="text-xs text-slate-500">Updated <time dateTime={analysis.generatedAt}>{formatUtc(analysis.generatedAt)}</time>
+            {analysis.limitations.length > 0 && ` · ${analysis.limitations.length} evidence ${analysis.limitations.length === 1 ? 'limitation' : 'limitations'} below`}
+          </p>
         </CardBody>
       )}
     </Card>
@@ -51,13 +54,17 @@ function AnalysisCount({ label, count }: { label: string; count: number }) {
 
 export function AnalysisSections({ analysis, onOpenEvidence }: { analysis: CaseAnalysis; onOpenEvidence: (id: number) => void }) {
   return (
-    <>
+    <Card>
+      <CardHeader title="Investigation details" description="Expand a section to inspect its evidence and limitations." />
+      <div className="divide-y divide-slate-100">
       {analysis.sections.map((section) => (
-        <Card key={section.id}>
-          <CardHeader title={section.title} description={section.description}
-            actions={section.id === 'locations' ? <Link className="link text-sm" to={`/geospatial?caseId=${analysis.caseId}`}>Open map</Link>
+        <Disclosure key={section.id} title={section.title} hint={section.items.length ? String(section.items.length) : undefined}>
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 text-xs text-slate-600 sm:px-5">
+            <p>{section.description}</p>
+            {section.id === 'locations' ? <Link className="link" to={`/geospatial?caseId=${analysis.caseId}`}>Open map</Link>
               : section.id === 'timing' ? <Link className="link text-sm" to={`/timeline?caseId=${analysis.caseId}`}>Open timeline</Link>
-              : undefined} />
+              : undefined}
+          </div>
           {section.items.length === 0 ? <CardBody><p className="text-sm text-slate-500">
             {section.id === 'related-cases' ? 'No exact identifier links appeared in the inspected comparison records.'
               : 'No corresponding observations were found in this case.'}
@@ -83,18 +90,18 @@ export function AnalysisSections({ analysis, onOpenEvidence }: { analysis: CaseA
               ))}
             </ul>
           )}
-        </Card>
+        </Disclosure>
       ))}
       {analysis.limitations.length > 0 && (
-        <Card>
-          <CardHeader title="Evidence limitations" />
+        <Disclosure title="Evidence limitations" hint={String(analysis.limitations.length)}>
           <CardBody>
             <ul className="list-disc space-y-1 pl-4 text-sm text-slate-700">
               {analysis.limitations.map((item) => <li key={item}>{item}</li>)}
             </ul>
           </CardBody>
-        </Card>
+        </Disclosure>
       )}
-    </>
+      </div>
+    </Card>
   );
 }
