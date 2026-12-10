@@ -52,7 +52,7 @@ it('shows a readable Copilot lead and reveals supporting evidence on demand', as
     entities: [], citations: [], limitations: [], disclaimer: '',
     evidenceConsidered: 2, evidenceAvailable: 2, droppedUngroundedItems: 0, generatedAt: timestamp
   };
-  vi.spyOn(api, 'post').mockResolvedValue({ data: answer });
+  const post = vi.spyOn(api, 'post').mockResolvedValueOnce({ data: answer });
   vi.spyOn(api, 'get').mockImplementation(() => new Promise(() => undefined));
   const user = userEvent.setup();
   mount(<CopilotDock />, '/cases/1');
@@ -62,8 +62,18 @@ it('shows a readable Copilot lead and reveals supporting evidence on demand', as
   expect(await screen.findByRole('heading', { name: 'Time to review' })).toBeVisible();
   expect(screen.getByText('The event time is unconfirmed.')).toBeVisible();
   expect(screen.getByLabelText('Open evidence 80')).not.toBeVisible();
-  await user.click(screen.getByText('Supporting evidence (2)'));
-  const source = screen.getByRole('button', { name: 'Open evidence 80' });
+  post.mockResolvedValueOnce({ data: {
+    ...answer, engine: 'gemini', model: 'gemini-3.1-flash-lite', answerIsAiGenerated: true,
+    answer: 'The two observations were close in time.'
+  } });
+  await user.type(screen.getByLabelText('Ask the Copilot'), 'Why?{Enter}');
+  expect(await screen.findByText('Answered by Gemini')).toBeVisible();
+  expect(post).toHaveBeenLastCalledWith('/cases/1/copilot', {
+    question: 'Why?', previousQuestions: ['What happened?']
+  });
+  const firstReply = within(screen.getAllByRole('article')[0]);
+  await user.click(firstReply.getByText('Supporting evidence (2)'));
+  const source = firstReply.getByRole('button', { name: 'Open evidence 80' });
   expect(source).toBeVisible();
   await user.click(source);
   expect(await screen.findByRole('dialog', { name: 'Evidence record' })).toBeVisible();

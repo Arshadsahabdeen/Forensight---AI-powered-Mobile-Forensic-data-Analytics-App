@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.config.settings import Settings
-from app.schemas.narrative import NarrativeRequest
+from app.schemas.narrative import CopilotRequest, NarrativeRequest
 from app.services import gemini
 
 
@@ -19,7 +19,7 @@ def configuration(tmp_path):
                     gemini_credentials_file="test-reader", gemini_state_file=str(tmp_path / "quota.sqlite3"))
 
 
-def fake_google(monkeypatch, billed=False, reference=1, limited=False):
+def fake_google(monkeypatch, billed=False, reference=1, limited=False, expected_chat=None):
     calls = []
     real_client = httpx.Client
 
@@ -34,7 +34,11 @@ def fake_google(monkeypatch, billed=False, reference=1, limited=False):
         payload = json.loads(request.content)
         assert set(payload) == {"systemInstruction", "contents", "generationConfig"}
         sent = json.loads(payload["contents"][0]["parts"][0]["text"])
-        assert sent["facts"] == [{"ref": 1, "code": "SHARED_PHONE", "count": 1, "secondCount": 5}]
+        if expected_chat:
+            assert sent == expected_chat
+            assert "conversational" in payload["systemInstruction"]["parts"][0]["text"]
+        else:
+            assert sent["facts"] == [{"ref": 1, "code": "SHARED_PHONE", "count": 1, "secondCount": 5}]
         if limited:
             return httpx.Response(429)
         output = json.dumps({"points": [{"text": "A recorded phone appears in both cases.", "refs": [reference]}]})
@@ -95,3 +99,25 @@ def test_limits_persist_across_connections(tmp_path):
         for i in range(gemini.REQUESTS_PER_DAY - gemini.REQUESTS_PER_MINUTE):
             assert gemini.reserve(db, "1234", 400, 1061 + i * 61)
         assert not gemini.reserve(db, "1234", 400, 5000)
+
+
+def test_copilot_requires_opt_in_and_verifies_billing_for_each_turn(monkeypatch, tmp_path):
+    request = CopilotRequest(question="Why?", previousQuestions=["Which records show a link?"],
+                             observations=["One phone identifier appears in both cases."])
+    with monkeypatch.context() as mocks:
+        calls = fake_google(mocks, expected_chat={
+            "question": "Why?", "previousQuestions": ["Which records show a link?"],
+            "observations": [{"ref": 1, "text": "One phone identifier appears in both cases."}],
+        })
+        settings = configuration(tmp_path)
+        assert gemini.chat(request, settings).status == "LOCAL"
+        assert calls == []
+        settings.gemini_copilot_enabled = True
+        assert gemini.chat(request, settings).points[0].refs == [1]
+        assert gemini.chat(request, settings).status == "GEMINI"
+        assert calls.count("cloudbilling.googleapis.com") == 2
+        assert calls.count("generativelanguage.googleapis.com") == 2
+
+    blocked = fake_google(monkeypatch, billed=True)
+    assert gemini.chat(request, settings).status == "LOCAL"
+    assert blocked == ["cloudbilling.googleapis.com"]

@@ -84,8 +84,10 @@ class CaseAssistantIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isUnauthorized());
         mvc.perform(auth(post(otherEndpoint).contentType(MediaType.APPLICATION_JSON).content(question), investigator))
                 .andExpect(status().isForbidden());
+        String followUp = "{\"question\":\"Why?\",\"previousQuestions\":[\"What happened?\"]}";
         for (int i = 0; i < 5; i++) {
-            mvc.perform(auth(post(endpoint).contentType(MediaType.APPLICATION_JSON).content(question), investigator))
+            mvc.perform(auth(post(endpoint).contentType(MediaType.APPLICATION_JSON)
+                            .content(i == 0 ? question : followUp), investigator))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.engine").value("local-case-analysis"))
                     .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("Time to review\n")))
                     .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.not(

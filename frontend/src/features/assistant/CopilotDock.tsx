@@ -25,7 +25,8 @@ export function CopilotDock() {
   const lastAnswer = useRef<HTMLDivElement>(null);
   const exchanges = caseId ? history[caseId] : undefined;
   const run = useMutation({
-    mutationFn: (input: { caseId: number; question: string }) => askCopilot(input.caseId, input.question),
+    mutationFn: (input: { caseId: number; question: string; previousQuestions: string[] }) =>
+      askCopilot(input.caseId, input.question, input.previousQuestions),
     onSuccess: (result, input) => {
       setHistory((current) => ({
         ...current,
@@ -42,7 +43,9 @@ export function CopilotDock() {
   function submit(event: FormEvent) {
     event.preventDefault();
     const text = question.trim();
-    if (caseId && text && !run.isPending) run.mutate({ caseId, question: text });
+    if (caseId && text && !run.isPending) run.mutate({
+      caseId, question: text, previousQuestions: (exchanges ?? []).slice(-2).reverse().map((exchange) => exchange.question)
+    });
   }
 
   return (
@@ -59,7 +62,7 @@ export function CopilotDock() {
         Copilot
       </Button>
       <Drawer open={open} onClose={() => setOpen(false)} title="Forensic AI Copilot"
-        subtitle="Local answers with links to evidence from the selected case."
+        subtitle="Ask about the selected case and follow up in the same conversation."
         actions={<Link to={caseId ? `/assistant?caseId=${caseId}` : '/assistant'}
           onClick={() => setOpen(false)} className="text-sm text-brand-700 hover:underline">Case briefing</Link>}>
         <div className="flex h-full min-h-0 flex-col gap-3">
@@ -104,6 +107,7 @@ export function CopilotDock() {
                       </button>)}
                     </div>
                   </details>}
+                  {result.engine === 'gemini' && <p className="text-xs text-slate-600">Answered by Gemini</p>}
                   {result.status === 'FALLBACK' && <p className="text-xs text-slate-600">Showing local keyword matches.</p>}
                 </div>
               </article>;
@@ -115,7 +119,12 @@ export function CopilotDock() {
           <form onSubmit={submit} className="shrink-0 space-y-2 border-t border-slate-200 pt-3">
             <Field label="Ask the Copilot">
               {(props) => <Textarea {...props} rows={2} maxLength={1000} value={question} disabled={!caseId || run.isPending}
-                onChange={(event) => setQuestion(event.target.value)} />}
+                onChange={(event) => setQuestion(event.target.value)} onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    event.currentTarget.form?.requestSubmit();
+                  }
+                }} />}
             </Field>
             <Button type="submit" disabled={!caseId || !question.trim()} loading={run.isPending}
               icon={<Send className="h-4 w-4" aria-hidden />}>Send</Button>

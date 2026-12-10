@@ -2,6 +2,7 @@
 services:
   ai-service:
     environment:
+      GEMINI_COPILOT_ENABLED: "true"
       GEMINI_KEY_RESOURCE: ${GEMINI_KEY_RESOURCE:?Set the replacement Gemini key resource name}
       GEMINI_CREDENTIALS_FILE: /run/secrets/gemini_billing_reader
     secrets:
@@ -11,6 +12,7 @@ services:
   backend:
     environment:
       APP_AI_GEMINI_NARRATIVES: "true"
+      APP_AI_GEMINI_COPILOT: "true"
 
 secrets:
   gemini_billing_reader:

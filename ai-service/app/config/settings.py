@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     ai_refusal_fallback: bool = True
 
     max_records: int = 500
+    gemini_copilot_enabled: bool = False
     gemini_key_resource: str = ""
     gemini_credentials_file: str = ""
     gemini_state_file: str = "/app/state/gemini.sqlite3"

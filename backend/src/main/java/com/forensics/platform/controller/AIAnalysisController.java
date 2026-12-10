@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -60,7 +61,8 @@ public class AIAnalysisController {
         return aiAnalysisService.assist(caseId, request, authentication);
     }
 
-    public record CopilotQuestion(@NotBlank @Size(max = 1000) String question) {}
+    public record CopilotQuestion(@NotBlank @Size(max = 1000) String question,
+                                  @Size(max = 2) List<@NotBlank @Size(max = 1000) String> previousQuestions) {}
 
     @PostMapping("/cases/{caseId}/copilot")
     @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
@@ -71,7 +73,7 @@ public class AIAnalysisController {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", Long.toString(retryAfter))
                     .body(Map.of("message", "Copilot limit reached. Try again in " + retryAfter + " seconds."));
         }
-        return ResponseEntity.ok(aiAnalysisService.askCopilot(caseId, request.question(), authentication));
+        return ResponseEntity.ok(aiAnalysisService.askCopilot(caseId, request.question(), request.previousQuestions(), authentication));
     }
 
     private synchronized long copilotRetryAfter(String username) {

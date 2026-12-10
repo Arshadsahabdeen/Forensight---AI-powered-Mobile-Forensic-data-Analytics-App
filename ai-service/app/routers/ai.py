@@ -2,10 +2,10 @@ from fastapi import APIRouter
 
 from app.config.settings import settings
 from app.schemas.assist import AssistRequest, AssistResponse, ConfigResponse
-from app.schemas.narrative import NarrativeRequest, NarrativeResponse
+from app.schemas.narrative import CopilotRequest, NarrativeRequest, NarrativeResponse
 from app.services.ai_placeholder_service import assist, describe_config
 from app.services import extractive
-from app.services.gemini import generate
+from app.services.gemini import chat, generate
 from app.services.grounding import ground
 
 router = APIRouter(prefix="/v1", tags=["Assistant"])
@@ -25,6 +25,11 @@ def assist_endpoint(request: AssistRequest) -> AssistResponse:
 @router.post("/assist/local", response_model=AssistResponse)
 def local_assist_endpoint(request: AssistRequest) -> AssistResponse:
     return ground(extractive.run(request, concise=True), request.records)
+
+
+@router.post("/copilot", response_model=NarrativeResponse)
+def copilot_endpoint(request: CopilotRequest) -> NarrativeResponse:
+    return chat(request, settings)
 
 
 @router.post("/narrative", response_model=NarrativeResponse)

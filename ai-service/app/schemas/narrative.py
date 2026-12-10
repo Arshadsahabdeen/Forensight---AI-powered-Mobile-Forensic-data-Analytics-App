@@ -27,11 +27,19 @@ class NarrativeRequest(BaseModel):
     facts: list[Fact] = Field(min_length=1, max_length=14)
 
 
+class CopilotRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1, max_length=1000)
+    previousQuestions: list[str] = Field(default_factory=list, max_length=2)
+    observations: list[str] = Field(default_factory=list, max_length=5)
+
+
 class NarrativePoint(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     text: str = Field(min_length=1, max_length=360)
-    refs: list[int] = Field(min_length=1, max_length=5)
+    refs: list[int] = Field(max_length=5)
 
 
 class NarrativeContent(BaseModel):

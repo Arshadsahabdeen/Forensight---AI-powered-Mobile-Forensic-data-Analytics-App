@@ -103,7 +103,7 @@ All settings are environment variables. [.env.example](.env.example) lists them 
 | `UPLOAD_MAX_BYTES` | `104857600` (100 MB) | Maximum evidence upload size |
 | `PROCESSING_WORKERS` | `2` | Number of parallel import jobs |
 | `AI_MAX_RECORDS` | `150` | Maximum records the backend sends to the AI service per request |
-| `GEMINI_KEY_RESOURCE`, `GEMINI_CREDENTIALS_HOST_FILE` | unset | Optional Gemini summaries for the isolated fictional workspace |
+| `GEMINI_KEY_RESOURCE`, `GEMINI_CREDENTIALS_HOST_FILE` | unset | Optional Gemini Copilot and summaries for the isolated fictional workspace |
 
 ## Local development
 
@@ -127,7 +127,9 @@ cd frontend && npm install && npm run dev        # http://localhost:5173
 
 Development accounts (created only when missing, and only with `SEED_DEVELOPMENT_USERS=true`): `admin / Admin@123`, `investigator / Investigator@123` (Aarav Sharma, leads the first three demo cases), `reviewer / Reviewer@123`, and `inv01`–`inv05 / Investigator@123`. Demo cases are labelled synthetic and contain no evidence. Import the files in `datasets/samples` to create real records.
 
-### Gemini summaries for the fictional workspace
+### Gemini Copilot and summaries for the fictional workspace
+
+Enable the Gemini overlay only on a separate workspace containing fictional data. For each Copilot prompt, Google receives the current question, up to two earlier questions from that case and up to five short case observations. Google may use free-tier request content to improve its products. Cloud calls use the verified unbilled project, and the Copilot shows **Answered by Gemini** only when Google returned a valid answer. If the project is unverified, Gemini is unavailable, or the shared cloud quota is reached, the Copilot shows the local answer.
 
 Create or use a dedicated Google Cloud project with no billing account. Enable Gemini Developer API, Cloud Billing API, and API Keys API. Configure a replacement Gemini key and a Google credentials JSON with read access on that same project (`resourcemanager.projects.get` and `apikeys.keys.getKeyString`). Store the credentials outside the repository. Set these values in the ignored local `.env`:
 
@@ -140,9 +142,9 @@ GEMINI_CREDENTIALS_HOST_FILE=C:/private/google-billing-reader.json
 docker compose -p forensight-investigations -f docker-compose.yml -f docker-compose.demo.yml -f docker-compose.gemini.yml up -d --build --wait
 ```
 
-The gateway checks that the key resource's project has no billing account before each uncached generation. It retrieves the key for that resource only after verification. No billing controls are changed. The model is fixed to Gemini 3.1 Flash-Lite. The gateway caps the isolated deployment at 3 requests per rolling minute and 40 per rolling 24 hours, limits prompt bytes and output tokens, caches identical prompts, and never retries generation or switches providers. Provider quotas can be lower than these caps. A quota response pauses generation and shows local analysis.
+The gateway checks that the key resource's project has no billing account before each uncached generation. It retrieves the key for that resource only after verification. No billing controls are changed. The model is fixed to Gemini 3.1 Flash-Lite. The gateway caps the isolated deployment at 3 requests per rolling minute and 40 per rolling 24 hours, limits prompt bytes and output tokens, caches identical aggregate summaries, and never retries generation or switches providers. Copilot prompts and replies are excluded from the Gemini cache. Provider quotas can be lower than these caps. A quota response pauses generation and shows local analysis.
 
-The Gemini request contains only a fixed set of fact codes and aggregate counts. Raw evidence, case and device names, identifiers, coordinates, timestamps, and investigator questions remain local. The platform maps the returned fact references to clickable evidence locally. Gemini summaries are interpretations for investigator review. Keep the base Compose setup for cases containing real evidence.
+Requests from the summary buttons contain a fixed set of fact codes and aggregate counts. The Copilot uses the opt-in conversation flow described above. The platform maps both kinds of references to clickable evidence locally. Keep the base Compose setup for cases containing real evidence.
 
 ## Compare cases in the relationship explorer
 

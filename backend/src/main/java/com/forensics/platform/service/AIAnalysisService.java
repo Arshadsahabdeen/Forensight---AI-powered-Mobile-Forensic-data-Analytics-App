@@ -51,6 +51,10 @@ public class AIAnalysisService {
             "did", "do", "does", "any", "all", "show", "find", "list", "me", "about", "there", "their", "they", "them", "has",
             "have", "had", "can", "could", "should", "would", "between", "messages", "records", "evidence", "please");
 
+    private static final Pattern FOLLOW_UP = Pattern.compile(
+            "^(?:why|how so|tell me more|what else|(?:who|where|when|how|what) (?:was|were|is|are|did|does) (?:it|that|this|they|those|he|she))\\b",
+            Pattern.CASE_INSENSITIVE);
+
     private static final Pattern BRACKET_CITATION = Pattern.compile("\\[(\\d{1,12})]");
 
     private static final Pattern RECORD_ID = Pattern.compile(
@@ -67,12 +71,14 @@ public class AIAnalysisService {
     private final String serviceUrl;
     private final Duration timeout;
     private final int defaultMaxRecords;
+    private final boolean geminiCopilot;
 
     public AIAnalysisService(EvidenceRepository evidenceRepository, CaseAccessService caseAccessService, AuditService auditService,
                              ObjectMapper objectMapper, CaseAnalysisService caseAnalysis,
                              @Value("${app.ai.service-url:http://localhost:8000}") String serviceUrl,
                              @Value("${app.ai.timeout-seconds:60}") long timeoutSeconds,
-                             @Value("${app.ai.max-records:150}") int defaultMaxRecords) {
+                             @Value("${app.ai.max-records:150}") int defaultMaxRecords,
+                             @Value("${app.ai.gemini-copilot:false}") boolean geminiCopilot) {
         this.evidenceRepository = evidenceRepository;
         this.caseAnalysis = caseAnalysis;
         this.caseAccessService = caseAccessService;
@@ -81,22 +87,24 @@ public class AIAnalysisService {
         this.serviceUrl = serviceUrl.endsWith("/") ? serviceUrl.substring(0, serviceUrl.length() - 1) : serviceUrl;
         this.timeout = Duration.ofSeconds(Math.max(5, timeoutSeconds));
         this.defaultMaxRecords = defaultMaxRecords;
+        this.geminiCopilot = geminiCopilot;
         this.httpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(3)).build();
     }
 
     // Not transactional: the AI call can be slow and must not hold a database connection.
     // findAllForCase fetch-joins everything the payload needs.
     public AIAnalysisResponse assist(Long caseId, AIAnalysisResponse.Request request, Authentication authentication) {
-        return assist(caseId, request, authentication, false);
+        return assist(caseId, request, authentication, false, List.of());
     }
 
-    public AIAnalysisResponse askCopilot(Long caseId, String question, Authentication authentication) {
+    public AIAnalysisResponse askCopilot(Long caseId, String question, List<String> previousQuestions,
+                                         Authentication authentication) {
         return assist(caseId, new AIAnalysisResponse.Request(AIAnalysisResponse.Task.ASK, question, null, null),
-                authentication, true);
+                authentication, true, previousQuestions == null ? List.of() : previousQuestions);
     }
 
     private AIAnalysisResponse assist(Long caseId, AIAnalysisResponse.Request request, Authentication authentication,
-                                      boolean localOnly) {
+                                      boolean localOnly, List<String> previousQuestions) {
         caseAccessService.requireViewable(caseId, authentication);
         String question = request.question() == null ? "" : request.question().trim();
         if ((request.task() == AIAnalysisResponse.Task.SEARCH || request.task() == AIAnalysisResponse.Task.ASK) && question.isEmpty()) {
@@ -104,10 +112,14 @@ public class AIAnalysisService {
         }
         int maxRecords = request.maxRecords() == null ? defaultMaxRecords : request.maxRecords();
 
+        String retrievalQuestion = localOnly && FOLLOW_UP.matcher(question).find()
+                ? previousQuestions.stream().filter(prior -> !FOLLOW_UP.matcher(prior).find()).findFirst().orElse(question)
+                : question;
         var sections = request.task() == AIAnalysisResponse.Task.ASK && request.deviceId() == null
-                ? overviewSections(question) : List.<String>of();
+                ? overviewSections(retrievalQuestion) : List.<String>of();
         if (!sections.isEmpty()) {
             var response = answerFromOverview(caseAnalysis.analyze(caseId, authentication), sections, localOnly);
+            if (localOnly && geminiCopilot) response = converse(question, previousQuestions, response);
             auditQuery(caseId, question, response, authentication);
             return response;
         }
@@ -115,7 +127,7 @@ public class AIAnalysisService {
         List<Evidence> all = evidenceRepository.findAllForCase(caseId).stream()
                 .filter(e -> request.deviceId() == null || Objects.equals(e.getDevice().getId(), request.deviceId()))
                 .toList();
-        List<Evidence> selected = select(all, question, request.task(), maxRecords);
+        List<Evidence> selected = select(all, retrievalQuestion, request.task(), maxRecords);
 
         AIAnalysisResponse response;
         if (selected.isEmpty()) {
@@ -126,11 +138,56 @@ public class AIAnalysisService {
                     List.of("The assistant only answers from matching evidence records; it does not guess."),
                     DISCLAIMER, 0, all.size(), 0, Instant.now());
         } else {
-            response = callAiService(request.task(), question, selected, all.size(), localOnly);
+            response = callAiService(request.task(), retrievalQuestion, selected, all.size(), localOnly);
         }
 
+        if (localOnly && geminiCopilot) response = converse(question, previousQuestions, response);
         auditQuery(caseId, question, response, authentication);
         return response;
+    }
+
+    private AIAnalysisResponse converse(String question, List<String> previousQuestions, AIAnalysisResponse local) {
+        var observations = local.statements().stream().filter(statement -> !statement.evidenceIds().isEmpty())
+                .distinct().limit(5).toList();
+        boolean greeting = question.toLowerCase(Locale.ROOT).matches("(hi|hello|hey|help|what can you do)[.!? ]*");
+        if (observations.isEmpty() && !greeting) return local;
+        try {
+            var request = HttpRequest.newBuilder(URI.create(serviceUrl + "/v1/copilot"))
+                    .timeout(timeout.compareTo(Duration.ofSeconds(25)) < 0 ? timeout : Duration.ofSeconds(25))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(Map.of(
+                            "question", question, "previousQuestions", previousQuestions,
+                            "observations", observations.stream().map(Statement::text).toList()))))
+                    .build();
+            var response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) return local;
+            var result = objectMapper.readTree(response.body());
+            if (!"GEMINI".equals(result.path("status").asText())) return local;
+
+            var points = new ArrayList<Statement>();
+            for (JsonNode point : result.path("points")) {
+                var refs = new LinkedHashSet<Long>();
+                for (JsonNode ref : point.path("refs")) {
+                    if (!ref.isInt() || ref.intValue() < 1 || ref.intValue() > observations.size()) return local;
+                    refs.addAll(observations.get(ref.intValue() - 1).evidenceIds());
+                }
+                String detail = point.path("text").asText().strip();
+                if (detail.isBlank() || (!observations.isEmpty() && refs.isEmpty())) return local;
+                points.add(new Statement(detail, "INFERENCE", List.copyOf(refs)));
+            }
+            if (points.isEmpty()) return local;
+            var cited = points.stream().flatMap(point -> point.evidenceIds().stream()).collect(Collectors.toSet());
+            return new AIAnalysisResponse(local.task(), "gemini", "gemini-3.1-flash-lite", "COMPLETED",
+                    points.stream().map(Statement::text).collect(Collectors.joining("\n\n")), true,
+                    List.copyOf(points), local.citations().stream().filter(citation -> cited.contains(citation.evidenceId())).toList(),
+                    List.of(), local.limitations(), DISCLAIMER, local.evidenceConsidered(), local.evidenceAvailable(),
+                    local.droppedUngroundedItems(), Instant.now());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return local;
+        } catch (java.io.IOException unavailable) {
+            return local;
+        }
     }
 
     private void auditQuery(long caseId, String question, AIAnalysisResponse response, Authentication authentication) {
@@ -170,6 +227,7 @@ public class AIAnalysisService {
 
     private static AIAnalysisResponse answerFromOverview(CaseAnalysisResponse overview, List<String> sectionIds, boolean concise) {
         List<Statement> statements = new ArrayList<>();
+        List<Statement> extraStatements = new ArrayList<>();
         List<String> answer = new ArrayList<>();
         for (String id : sectionIds) {
             var section = overview.sections().stream().filter(entry -> entry.id().equals(id)).findFirst().orElseThrow();
@@ -198,11 +256,18 @@ public class AIAnalysisService {
                         .map(item -> item.title() + " — " + item.detail())
                         .collect(Collectors.joining(" ")));
             }
-            section.items().stream().filter(item -> !item.evidenceIds().isEmpty()).limit(6).forEach(item ->
-                    statements.add(new Statement(item.title() + ". " + item.detail(),
+            var observations = section.items().stream().filter(item -> !item.evidenceIds().isEmpty()).limit(6)
+                    .map(item -> new Statement(item.title() + ". " + item.detail(),
                             item.title().startsWith("Potential") || item.title().startsWith("Candidate")
-                                    ? "INFERENCE" : "RECORD_FACT", item.evidenceIds())));
+                                    ? "INFERENCE" : "RECORD_FACT", item.evidenceIds())).toList();
+            if (concise && !observations.isEmpty()) {
+                statements.add(observations.getFirst());
+                extraStatements.addAll(observations.subList(1, observations.size()));
+            } else {
+                statements.addAll(observations);
+            }
         }
+        statements.addAll(extraStatements);
         if (sectionIds.contains("reviewed-findings")) {
             answer.add(concise ? "A person's role needs independent confirmation."
                     : "The available records and reviewed findings require independent corroboration before assigning an investigative role.");
