@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../components/ui/Toast';
 import { AuthProvider } from '../contexts/AuthContext';
 import AssistantPage from '../features/assistant/AssistantPage';
+import { CopilotDock } from '../features/assistant/CopilotDock';
 import { api } from '../services/api';
 import type { AssistantResponse, AssistantStatus, CaseAnalysis } from '../types/api';
 
@@ -27,7 +28,7 @@ const overview: CaseAnalysis = {
   limitations: ['The call time does not establish causation.']
 };
 
-function mount() {
+function mount(view = <AssistantPage />, path = '/assistant') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
   client.setQueryData(['case', 1], { devices: [{ id: 7, deviceName: 'Test handset' }], canEdit: true });
   client.setQueryData(['case', 2], { devices: [], canEdit: false });
@@ -36,12 +37,37 @@ function mount() {
     { id: 2, caseNumber: 'TEST-2', title: 'Second test case' }
   ] });
   client.setQueryData(['assistant-status'], engineStatus);
-  render(<MemoryRouter initialEntries={['/assistant']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-    <QueryClientProvider client={client}><AuthProvider><ToastProvider><AssistantPage /></ToastProvider></AuthProvider></QueryClientProvider>
+  render(<MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <QueryClientProvider client={client}><AuthProvider><ToastProvider>{view}</ToastProvider></AuthProvider></QueryClientProvider>
   </MemoryRouter>);
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+it('shows a readable Copilot lead and reveals supporting evidence on demand', async () => {
+  const answer: AssistantResponse = {
+    task: 'ASK', engine: 'local-case-analysis', model: null, status: 'COMPLETED',
+    answer: 'Time to review\nTwo device observations are worth checking.\n\nThe event time is unconfirmed.',
+    answerIsAiGenerated: false, statements: [{ text: 'Recorded observations', kind: 'INFERENCE', evidenceIds: [80, 81] }],
+    entities: [], citations: [], limitations: [], disclaimer: '',
+    evidenceConsidered: 2, evidenceAvailable: 2, droppedUngroundedItems: 0, generatedAt: timestamp
+  };
+  vi.spyOn(api, 'post').mockResolvedValue({ data: answer });
+  vi.spyOn(api, 'get').mockImplementation(() => new Promise(() => undefined));
+  const user = userEvent.setup();
+  mount(<CopilotDock />, '/cases/1');
+  await user.click(screen.getByRole('button', { name: 'Copilot' }));
+  await user.type(screen.getByLabelText('Ask the Copilot'), 'What happened?');
+  await user.click(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByRole('heading', { name: 'Time to review' })).toBeVisible();
+  expect(screen.getByText('The event time is unconfirmed.')).toBeVisible();
+  expect(screen.getByLabelText('Open evidence 80')).not.toBeVisible();
+  await user.click(screen.getByText('Supporting evidence (2)'));
+  const source = screen.getByRole('button', { name: 'Open evidence 80' });
+  expect(source).toBeVisible();
+  await user.click(source);
+  expect(await screen.findByRole('dialog', { name: 'Evidence record' })).toBeVisible();
+});
 
 describe('Forensight Assistant', () => {
   it('shows a Gemini interpretation with links to local evidence', async () => {

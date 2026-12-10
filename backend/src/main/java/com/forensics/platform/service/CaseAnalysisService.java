@@ -21,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -33,6 +35,8 @@ public class CaseAnalysisService {
     private static final int MAX_COMPARISON_ROWS = 30_000;
     private static final int MAX_GEO_POINTS = 2_000;
     private static final int WINDOW_MINUTES = 15;
+    private static final DateTimeFormatter DISPLAY_TIME =
+            DateTimeFormatter.ofPattern("d MMM yyyy 'at' HH:mm:ss 'UTC'", Locale.ENGLISH).withZone(ZoneOffset.UTC);
     private static final Pattern EMAIL = Pattern.compile("[^\\s@]+@[^\\s@]+\\.[a-z0-9]{2,}", Pattern.CASE_INSENSITIVE);
     private static final Comparator<Evidence> CHRONOLOGICAL = Comparator.comparing(Evidence::getEventTime)
             .thenComparing(Evidence::getId);
@@ -123,14 +127,18 @@ public class CaseAnalysisService {
             Evidence last = dated.getLast();
             items.add(new Item("Recorded time span", first.getEventTime() + " to " + last.getEventTime()
                     + ". Endpoint timestamp derivation: " + status(first.getTimestampStatus()) + " / " + status(last.getTimestampStatus()) + ".",
-                    Stream.of(first.getId(), last.getId()).distinct().toList()));
+                    Stream.of(first.getId(), last.getId()).distinct().toList(), null,
+                    "Records span " + DISPLAY_TIME.format(first.getEventTime()) + " to "
+                            + DISPLAY_TIME.format(last.getEventTime()) + ". The event time is unconfirmed."));
         }
         if (!matches.items().isEmpty()) {
             var pair = matches.items().getFirst();
             items.add(new Item("Candidate window from device observations",
                     pair.first().timestamp() + " to " + pair.second().timestamp()
                     + ". This is the span of a nearby pair, subject to the recorded timestamp derivations.",
-                    List.of(pair.first().evidenceId(), pair.second().evidenceId())));
+                    List.of(pair.first().evidenceId(), pair.second().evidenceId()), null,
+                    "Check the device observations from " + DISPLAY_TIME.format(pair.first().timestamp()) + " to "
+                            + DISPLAY_TIME.format(pair.second().timestamp()) + ". The event time is unconfirmed."));
         }
         if (exact.size() > 1) {
             int bestStart = 0, bestEnd = 0, start = 0;
@@ -163,7 +171,11 @@ public class CaseAnalysisService {
                     "%s and %s recorded observations %.1f m and %d seconds apart. Timestamp derivation: %s / %s.",
                     pair.first().deviceName(), pair.second().deviceName(), pair.distanceMeters(),
                     pair.timeDifferenceSeconds(), pair.first().timestampStatus(), pair.second().timestampStatus()),
-                    List.of(pair.first().evidenceId(), pair.second().evidenceId())));
+                    List.of(pair.first().evidenceId(), pair.second().evidenceId()), null,
+                    String.format(Locale.ROOT, "Devices %s and %s logged locations about %.0f m and %d seconds apart. "
+                                    + "Who was there remains unconfirmed.",
+                            pair.first().deviceName(), pair.second().deviceName(), pair.distanceMeters(),
+                            pair.timeDifferenceSeconds())));
         }
         points.stream().limit(8).map(point -> new Item(
                 point.location() == null || point.location().isBlank() ? point.deviceName() : point.location(),
@@ -171,7 +183,11 @@ public class CaseAnalysisService {
                     point.timestamp() == null ? "Undated" : point.timestamp(), point.timestampStatus(),
                     point.source() == null ? "Source unspecified" : point.source(),
                     point.accuracyMeters() == null ? "" : " · reported accuracy " + point.accuracyMeters() + " m"),
-                List.of(point.evidenceId()))).forEach(result::add);
+                List.of(point.evidenceId()), null,
+                point.location() != null && !point.location().isBlank()
+                        ? "A device record lists " + point.location().strip() + "."
+                        : String.format(Locale.ROOT, "A device logged coordinates %.5f, %.5f.", point.latitude(), point.longitude())))
+                .forEach(result::add);
         Map<String, Set<Long>> placeLabels = index(records, row ->
                 Stream.ofNullable(row.getLocation()).filter(value -> !value.isBlank()).map(String::strip));
         result.addAll(top(placeLabels, 6, " records include this recorded place label. Check the cited context."));

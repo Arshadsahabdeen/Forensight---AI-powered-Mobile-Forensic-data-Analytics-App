@@ -147,7 +147,7 @@ def summarize(records: list[EvidenceRecord]) -> list[Statement]:
     return statements
 
 
-def run(request: AssistRequest, note: str | None = None) -> AssistResponse:
+def run(request: AssistRequest, note: str | None = None, *, concise: bool = False) -> AssistResponse:
     records = request.records
     terms = tokens(request.question)
     limitations = ["Extractive engine: results come from keyword matching, counting and pattern extraction over the "
@@ -168,7 +168,7 @@ def run(request: AssistRequest, note: str | None = None) -> AssistResponse:
         else:
             matched = []
         missing = [record_id for record_id in record_ids if record_id not in records_by_id]
-        return question_answering.answer_question(request.question, matched, terms, limitations, missing)
+        return question_answering.answer_question(request.question, matched, terms, limitations, missing, concise=concise)
 
     if request.task == "search":
         ranked = bm25_rank(records, terms)[:TOP_RESULTS]

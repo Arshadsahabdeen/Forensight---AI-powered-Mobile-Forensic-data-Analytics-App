@@ -24,7 +24,7 @@ def assist_endpoint(request: AssistRequest) -> AssistResponse:
 
 @router.post("/assist/local", response_model=AssistResponse)
 def local_assist_endpoint(request: AssistRequest) -> AssistResponse:
-    return ground(extractive.run(request), request.records)
+    return ground(extractive.run(request, concise=True), request.records)
 
 
 @router.post("/narrative", response_model=NarrativeResponse)

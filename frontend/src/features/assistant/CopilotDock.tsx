@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router-dom';
-import { Bot, Send } from 'lucide-react';
+import { Bot, ChevronDown, Send } from 'lucide-react';
 import { CasePicker } from '../../components/common/CasePicker';
 import { Button } from '../../components/ui/Button';
 import { Drawer } from '../../components/ui/Dialog';
@@ -80,16 +80,30 @@ export function CopilotDock() {
                 ...result.statements.flatMap((statement) => statement.evidenceIds)])];
               return <article key={index} className="space-y-2 text-sm">
                 <p className="ml-8 rounded-xl bg-slate-100 p-3 font-medium text-slate-900 break-words">{asked}</p>
-                <div className="mr-4 space-y-2 rounded-xl border border-slate-200 p-3">
-                  <p className="whitespace-pre-wrap break-words text-slate-800">{result.answer}</p>
-                  {ids.length > 0 && <div className="flex flex-wrap gap-1.5" aria-label="Source records">
-                    {ids.map((id) => <button key={id} type="button" onClick={() => {
-                      setOpen(false);
-                      setEvidenceId(id);
-                    }} className="rounded border border-slate-200 px-2 py-1 text-xs text-brand-700 hover:bg-slate-100">
-                      Evidence #{id}
-                    </button>)}
-                  </div>}
+                <div className="space-y-3 rounded-xl border border-slate-200 p-4 text-slate-800">
+                  {result.answer.split(/\n{2,}/).map((paragraph, i) => {
+                    const [heading, detail] = paragraph.split('\n', 2);
+                    return result.engine === 'local-case-analysis' && detail
+                      ? <div key={i}>
+                        <h3 className="font-semibold text-slate-900">{heading}</h3>
+                        <p className="mt-0.5 break-words leading-relaxed">{detail}</p>
+                      </div>
+                      : <p key={i} className="whitespace-pre-wrap break-words leading-relaxed">{paragraph}</p>;
+                  })}
+                  {ids.length > 0 && <details className="group border-t border-slate-200 pt-2">
+                    <summary className="flex cursor-pointer list-none items-center gap-2 rounded py-1 text-xs font-medium text-slate-700">
+                      <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
+                      Supporting evidence ({ids.length})
+                    </summary>
+                    <div className="mt-2 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto" aria-label="Source records">
+                      {ids.map((id) => <button key={id} type="button" aria-label={`Open evidence ${id}`} onClick={() => {
+                        setOpen(false);
+                        setEvidenceId(id);
+                      }} className="rounded border border-slate-200 px-2 py-1 text-xs text-brand-700 hover:bg-slate-100">
+                        #{id}
+                      </button>)}
+                    </div>
+                  </details>}
                   {result.status === 'FALLBACK' && <p className="text-xs text-slate-600">Showing local keyword matches.</p>}
                 </div>
               </article>;

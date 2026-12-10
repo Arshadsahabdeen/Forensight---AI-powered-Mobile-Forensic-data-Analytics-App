@@ -107,7 +107,7 @@ public class AIAnalysisService {
         var sections = request.task() == AIAnalysisResponse.Task.ASK && request.deviceId() == null
                 ? overviewSections(question) : List.<String>of();
         if (!sections.isEmpty()) {
-            var response = answerFromOverview(caseAnalysis.analyze(caseId, authentication), sections);
+            var response = answerFromOverview(caseAnalysis.analyze(caseId, authentication), sections, localOnly);
             auditQuery(caseId, question, response, authentication);
             return response;
         }
@@ -168,7 +168,7 @@ public class AIAnalysisService {
         };
     }
 
-    private static AIAnalysisResponse answerFromOverview(CaseAnalysisResponse overview, List<String> sectionIds) {
+    private static AIAnalysisResponse answerFromOverview(CaseAnalysisResponse overview, List<String> sectionIds, boolean concise) {
         List<Statement> statements = new ArrayList<>();
         List<String> answer = new ArrayList<>();
         for (String id : sectionIds) {
@@ -179,16 +179,36 @@ public class AIAnalysisService {
                         : section.title() + ": insufficient supporting observations in the selected case.");
                 continue;
             }
-            answer.add(section.title() + ": " + section.items().stream().limit(3)
-                    .map(item -> item.title() + " — " + item.detail())
-                    .collect(Collectors.joining(" ")));
+            if (concise) {
+                var item = id.equals("timing") ? section.items().stream()
+                        .filter(entry -> entry.title().equals("Candidate window from device observations"))
+                        .findFirst().orElse(section.items().getFirst()) : section.items().getFirst();
+                String heading = switch (id) {
+                    case "timing" -> "Time to review";
+                    case "locations" -> "Location evidence";
+                    case "relationships" -> "Communication and links";
+                    case "reviewed-findings" -> "Reviewed finding";
+                    default -> section.title();
+                };
+                String detail = item.shortDetail() != null ? item.shortDetail()
+                        : item.title() + ". " + item.detail().replaceFirst("^Reviewed workspace finding\\. ", "");
+                answer.add(heading + "\n" + truncate(detail.replaceAll("\\s+", " "), 350));
+            } else {
+                answer.add(section.title() + ": " + section.items().stream().limit(3)
+                        .map(item -> item.title() + " — " + item.detail())
+                        .collect(Collectors.joining(" ")));
+            }
             section.items().stream().filter(item -> !item.evidenceIds().isEmpty()).limit(6).forEach(item ->
                     statements.add(new Statement(item.title() + ". " + item.detail(),
                             item.title().startsWith("Potential") || item.title().startsWith("Candidate")
                                     ? "INFERENCE" : "RECORD_FACT", item.evidenceIds())));
         }
         if (sectionIds.contains("reviewed-findings")) {
-            answer.add("The available records and reviewed findings require independent corroboration before assigning an investigative role.");
+            answer.add(concise ? "A person's role needs independent confirmation."
+                    : "The available records and reviewed findings require independent corroboration before assigning an investigative role.");
+        }
+        if (concise && overview.evidenceCount() == 0) {
+            answer = List.of("This case has no imported evidence records to analyze.");
         }
         return new AIAnalysisResponse("ASK", "local-case-analysis", null,
                 overview.evidenceCount() == 0 ? "NO_EVIDENCE" : "COMPLETED",

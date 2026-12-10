@@ -1,6 +1,7 @@
 """Answers evidence questions with the record fields and quoted text available locally."""
 
 import re
+from datetime import datetime, timezone
 
 from app.schemas.assist import AssistResponse, Citation, EvidenceRecord, Statement
 from app.services.text import tokens
@@ -65,6 +66,23 @@ def _timestamp(label: str, time: str | None, status: str | None, original: str |
     return ", ".join(pieces)
 
 
+def _short_time(label: str, time: str | None, status: str | None, original: str | None) -> str:
+    if not time or status in {"DATE_ONLY", "UNPARSEABLE", "MISSING"}:
+        return _timestamp(label, time, status, original, None)
+    try:
+        value = datetime.fromisoformat(time.replace("Z", "+00:00"))
+    except ValueError:
+        return _timestamp(label, time, status, original, None)
+    if value.tzinfo is None:
+        return _timestamp(label, time, status, original, None)
+    utc = value.astimezone(timezone.utc)
+    qualifier = {
+        "ASSUMED_UTC": " (timezone assumed)",
+        "LEGACY_IMPORT": " (source timezone unknown)",
+    }.get(status, "")
+    return f"{label.capitalize()}: {utc.day} {utc:%b %Y at %H:%M:%S} UTC{qualifier}"
+
+
 def _location(record: EvidenceRecord) -> str:
     location = []
     if record.location and record.location.strip():
@@ -97,7 +115,7 @@ def _quote(record: EvidenceRecord, terms: list[str]) -> str:
 
 
 def answer_question(question: str, records: list[EvidenceRecord], terms: list[str], limitations: list[str],
-                    missing_ids: list[int]) -> AssistResponse:
+                    missing_ids: list[int], *, concise: bool = False) -> AssistResponse:
     if missing_ids:
         missing = ", ".join(str(value) for value in missing_ids)
         limitations.append(f"The requested record IDs {missing} were outside the supplied evidence.")
@@ -135,6 +153,7 @@ def answer_question(question: str, records: list[EvidenceRecord], terms: list[st
 
     statements = []
     citations = []
+    highlights = []
     for record in records[:MAX_ANSWER_RECORDS]:
         parts = [f"{_display(record.type, 100)} artifact" if record.type else "Evidence artifact"]
         artifact = _fields((
@@ -143,15 +162,23 @@ def answer_question(question: str, records: list[EvidenceRecord], terms: list[st
         ))
         if artifact:
             parts.append(artifact)
+        relevant = []
         if "time" in focus or (overview and (record.time or record.timestampStatus)):
+            if concise and "time" in focus and (record.time or not record.locationEventTime):
+                relevant.append(_short_time("record time", record.time, record.timestampStatus, record.originalTimestamp))
             parts.append(_timestamp("artifact timestamp", record.time, record.timestampStatus,
                                     record.originalTimestamp, record.originalTimezone))
         if overview or "location" in focus:
             if location := _location(record):
                 parts.append(location)
+                if "location" in focus:
+                    relevant.append(location)
         if (overview or focus & {"location", "time"}) and (record.locationEventTime or record.locationTimestampStatus):
             parts.append(_timestamp("location timestamp", record.locationEventTime, record.locationTimestampStatus,
                                     record.locationOriginalTimestamp, record.locationOriginalTimezone))
+            if concise and "time" in focus:
+                relevant.append(_short_time("location time", record.locationEventTime, record.locationTimestampStatus,
+                                            record.locationOriginalTimestamp))
         if overview or "people" in focus:
             people = _fields((
                 ("source", record.source), ("target", record.target), ("phone", record.phoneNumber),
@@ -160,16 +187,30 @@ def answer_question(question: str, records: list[EvidenceRecord], terms: list[st
             ))
             if people:
                 parts.append("Recorded participants and communication fields (" + people + ")")
+                if "people" in focus:
+                    relevant.append("Recorded participants: " + people)
             elif "people" in focus:
                 parts.append("No participant fields were supplied")
         if overview and record.callDurationSeconds is not None:
             parts.append(f"Recorded call duration {record.callDurationSeconds} seconds")
         if quote := _quote(record, terms):
             parts.append(quote)
+        if concise and len(highlights) < 2:
+            highlight = _display(". ".join(relevant) or quote or f"Matching record: {record.title or record.type or 'evidence artifact'}", 300)
+            if highlight not in highlights:
+                highlights.append(highlight)
         text = ". ".join(parts) + "."
         statements.append(Statement(text=text, kind="RECORD_FACT", evidenceIds=[record.id]))
         citations.append(Citation(evidenceId=record.id, reason="Supplies the artifact fields or quoted text."))
 
-    answer = "\n\n".join(intro + [f"{statement.text} [{statement.evidenceIds[0]}]" for statement in statements])
+    paragraphs = highlights if concise else [f"{statement.text} [{statement.evidenceIds[0]}]" for statement in statements]
+    if concise:
+        if "location" in focus and not intro:
+            intro.append("Device locations give leads about where to look for corroboration.")
+        if "time" in focus:
+            paragraphs.append("Record times may differ from the event time.")
+        if "people" in focus and not intro:
+            paragraphs.append("The recorded identifiers need independent confirmation.")
+    answer = "\n\n".join(intro + paragraphs)
     return AssistResponse(engine="extractive", task="ask", answer=answer, statements=statements,
                           citations=citations, limitations=limitations)

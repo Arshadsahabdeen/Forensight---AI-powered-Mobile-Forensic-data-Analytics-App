@@ -75,6 +75,20 @@ def test_extractive_ask_explains_recorded_times_and_date_only_precision():
     assert {c.evidenceId for c in result.citations} == {11, 12, 15}
 
 
+def test_local_copilot_shows_plain_language_highlights_and_keeps_citations():
+    response = TestClient(app).post("/v1/assist/local", json={
+        "task": "ask", "question": "When did the pickup happen?",
+        "records": [record.model_dump() for record in RECORDS],
+    })
+    assert response.status_code == 200
+    result = response.json()
+    assert "14 Jul 2026 at 03:50:00 UTC" in result["answer"]
+    assert "Record times may differ from the event time." in result["answer"]
+    assert "explicit source timezone" not in result["answer"]
+    assert "[12]" not in result["answer"]
+    assert {citation["evidenceId"] for citation in result["citations"]} == {11, 12}
+
+
 def test_extractive_ask_reports_location_time_and_coordinates_from_explicit_record():
     response = TestClient(app).post("/v1/assist", json={
         "task": "ask", "question": "Where and when did evidence item #21 record the location?",

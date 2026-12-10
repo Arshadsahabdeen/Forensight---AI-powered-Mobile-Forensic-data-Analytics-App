@@ -9,7 +9,11 @@ public record CaseAnalysisResponse(long caseId, String caseNumber, String caseTi
                                    List<Section> sections, List<String> limitations) {
     public record Section(String id, String title, String description, List<Item> items) {}
 
-    public record Item(String title, String detail, List<Long> evidenceIds, Long relatedCaseId) {
+    public record Item(String title, String detail, List<Long> evidenceIds, Long relatedCaseId, String shortDetail) {
+        public Item(String title, String detail, List<Long> evidenceIds, Long relatedCaseId) {
+            this(title, detail, evidenceIds, relatedCaseId, null);
+        }
+
         public Item(String title, String detail, List<Long> evidenceIds) {
             this(title, detail, evidenceIds, null);
         }

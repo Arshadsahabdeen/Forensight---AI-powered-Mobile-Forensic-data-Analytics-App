@@ -87,6 +87,9 @@ class CaseAssistantIntegrationTest extends IntegrationTestSupport {
         for (int i = 0; i < 5; i++) {
             mvc.perform(auth(post(endpoint).contentType(MediaType.APPLICATION_JSON).content(question), investigator))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.engine").value("local-case-analysis"))
+                    .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.containsString("Time to review\n")))
+                    .andExpect(jsonPath("$.answer").value(org.hamcrest.Matchers.not(
+                            org.hamcrest.Matchers.containsString("Endpoint timestamp derivation"))))
                     .andExpect(jsonPath("$.statements[0].evidenceIds[0]").isNumber());
         }
         mvc.perform(auth(post(endpoint).contentType(MediaType.APPLICATION_JSON).content(question), investigator))
