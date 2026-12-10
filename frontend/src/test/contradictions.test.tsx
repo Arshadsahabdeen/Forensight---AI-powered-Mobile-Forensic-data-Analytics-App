@@ -42,7 +42,7 @@ it('shows cited hypotheses, opens the evidence, and saves a review to the curren
     return new Promise(() => undefined);
   });
   const post = vi.spyOn(api, 'post').mockImplementation(async (_, request) => {
-    items = [{ ...request, id: 1, reviewer: 'investigator', reviewedAt: timestamp }];
+    items = [Object.assign({ id: 1, reviewer: 'investigator', reviewedAt: timestamp }, request)];
     return { data: items[0] };
   });
   const user = userEvent.setup();
