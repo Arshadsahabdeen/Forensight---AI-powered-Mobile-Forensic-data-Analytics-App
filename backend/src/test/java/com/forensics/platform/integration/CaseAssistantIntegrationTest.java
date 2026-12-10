@@ -65,6 +65,37 @@ class CaseAssistantIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.summary").value(org.hamcrest.Matchers.containsString("no imported evidence")));
     }
 
+    @Test
+    void copilotChecksCaseAccessAndRateLimitsByAccountAcrossCases() throws Exception {
+        String admin = admin();
+        String investigator = investigator();
+        long assigned = createCase(admin, "Aarav Sharma");
+        long restricted = createCase(admin, "Maya Khan");
+        byte[] evidence = new String(fixture("Alpha", "12:00", "77.5946"), StandardCharsets.UTF_8)
+                .replace("12025550197", "12025550187").replace("12025550198", "12025550188")
+                .getBytes(StandardCharsets.UTF_8);
+        assertThat(upload(investigator, assigned, "copilot.xml", evidence)
+                .getResponse().getStatus()).isEqualTo(202);
+        String endpoint = "/api/v1/cases/" + assigned + "/copilot";
+        String otherEndpoint = "/api/v1/cases/" + restricted + "/copilot";
+        String question = "{\"question\":\"What happened?\"}";
+
+        mvc.perform(post(endpoint).contentType(MediaType.APPLICATION_JSON).content(question))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(auth(post(otherEndpoint).contentType(MediaType.APPLICATION_JSON).content(question), investigator))
+                .andExpect(status().isForbidden());
+        for (int i = 0; i < 5; i++) {
+            mvc.perform(auth(post(endpoint).contentType(MediaType.APPLICATION_JSON).content(question), investigator))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.engine").value("local-case-analysis"))
+                    .andExpect(jsonPath("$.statements[0].evidenceIds[0]").isNumber());
+        }
+        mvc.perform(auth(post(endpoint).contentType(MediaType.APPLICATION_JSON).content(question), investigator))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists("Retry-After"));
+        mvc.perform(auth(post(otherEndpoint).contentType(MediaType.APPLICATION_JSON).content(question), admin))
+                .andExpect(status().isOk());
+    }
+
     private static byte[] fixture(String name, String time, String longitude) {
         return """
                 <UFDR>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { CopilotDock } from '../../features/assistant/CopilotDock';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { getSessionPolicy } from '../../services/forensics';
@@ -10,7 +11,7 @@ import { useAuth } from '../../contexts/AuthContext';
 export function AppLayout() {
   const [navOpen, setNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const { hasRole } = useAuth();
+  const { hasRole, user } = useAuth();
   const policy = useQuery({ queryKey: ['session-policy'], queryFn: getSessionPolicy, staleTime: 5 * 60_000 });
   useIdleLogout(policy.data?.sessionTimeoutMinutes);
 
@@ -31,6 +32,7 @@ export function AppLayout() {
           <Outlet />
         </main>
       </div>
+      {user && <CopilotDock key={user.id} />}
     </div>
   );
 }

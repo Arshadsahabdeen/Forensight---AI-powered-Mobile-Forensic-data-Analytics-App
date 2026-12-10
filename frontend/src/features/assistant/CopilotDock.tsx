@@ -1,0 +1,117 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { Link, useLocation } from 'react-router-dom';
+import { Bot, Send } from 'lucide-react';
+import { CasePicker } from '../../components/common/CasePicker';
+import { Button } from '../../components/ui/Button';
+import { Drawer } from '../../components/ui/Dialog';
+import { Alert } from '../../components/ui/Feedback';
+import { Field, Textarea } from '../../components/ui/Input';
+import { friendlyError } from '../../services/errors';
+import { askCopilot } from '../../services/forensics';
+import type { AssistantResponse } from '../../types/api';
+import { EvidenceDrawer } from '../evidence/EvidenceDrawer';
+
+type Exchange = { question: string; result: AssistantResponse };
+
+export function CopilotDock() {
+  const { pathname, search } = useLocation();
+  const routeCase = Number(/^\/cases\/(\d+)(?:\/|$)/.exec(pathname)?.[1] ?? new URLSearchParams(search).get('caseId'));
+  const [caseId, setCaseId] = useState<number>();
+  const [open, setOpen] = useState(false);
+  const [question, setQuestion] = useState('');
+  const [history, setHistory] = useState<Record<number, Exchange[]>>({});
+  const [evidenceId, setEvidenceId] = useState<number | null>(null);
+  const lastAnswer = useRef<HTMLDivElement>(null);
+  const exchanges = caseId ? history[caseId] : undefined;
+  const run = useMutation({
+    mutationFn: (input: { caseId: number; question: string }) => askCopilot(input.caseId, input.question),
+    onSuccess: (result, input) => {
+      setHistory((current) => ({
+        ...current,
+        [input.caseId]: [...(current[input.caseId] ?? []), { question: input.question, result }].slice(-20)
+      }));
+      setQuestion('');
+    }
+  });
+
+  useEffect(() => {
+    if (open) lastAnswer.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [exchanges, open]);
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const text = question.trim();
+    if (caseId && text && !run.isPending) run.mutate({ caseId, question: text });
+  }
+
+  return (
+    <>
+      <Button className="fixed bottom-4 right-4 z-30 shadow-overlay print:hidden sm:bottom-6 sm:right-6"
+        icon={<Bot className="h-5 w-5" aria-hidden />} aria-haspopup="dialog" onClick={() => {
+          if (!run.isPending && Number.isSafeInteger(routeCase) && routeCase > 0 && routeCase !== caseId) {
+            setCaseId(routeCase);
+            setQuestion('');
+            run.reset();
+          }
+          setOpen(true);
+        }}>
+        Copilot
+      </Button>
+      <Drawer open={open} onClose={() => setOpen(false)} title="Forensic AI Copilot"
+        subtitle="Local answers with links to evidence from the selected case."
+        actions={<Link to={caseId ? `/assistant?caseId=${caseId}` : '/assistant'}
+          onClick={() => setOpen(false)} className="text-sm text-brand-700 hover:underline">Case briefing</Link>}>
+        <div className="flex h-full min-h-0 flex-col gap-3">
+          <Field label="Investigation">
+            {({ id }) => <CasePicker id={id} value={caseId} onChange={(value) => {
+              if (run.isPending) return;
+              setCaseId(value);
+              setQuestion('');
+              run.reset();
+            }} />}
+          </Field>
+          <div role="log" aria-label="Copilot conversation" className="min-h-0 flex-1 space-y-4 overflow-y-auto">
+            {!exchanges?.length && <p className="text-sm text-slate-600">
+              Select a case and ask about its imported evidence. Try asking who appears in the case records.
+            </p>}
+            {exchanges?.map(({ question: asked, result }, index) => {
+              const ids = [...new Set([...result.citations.map((citation) => citation.evidenceId),
+                ...result.statements.flatMap((statement) => statement.evidenceIds)])];
+              return <article key={index} className="space-y-2 text-sm">
+                <p className="ml-8 rounded-xl bg-slate-100 p-3 font-medium text-slate-900 break-words">{asked}</p>
+                <div className="mr-4 space-y-2 rounded-xl border border-slate-200 p-3">
+                  <p className="whitespace-pre-wrap break-words text-slate-800">{result.answer}</p>
+                  {ids.length > 0 && <div className="flex flex-wrap gap-1.5" aria-label="Source records">
+                    {ids.map((id) => <button key={id} type="button" onClick={() => {
+                      setOpen(false);
+                      setEvidenceId(id);
+                    }} className="rounded border border-slate-200 px-2 py-1 text-xs text-brand-700 hover:bg-slate-100">
+                      Evidence #{id}
+                    </button>)}
+                  </div>}
+                  {result.status === 'FALLBACK' && <p className="text-xs text-slate-600">Showing local keyword matches.</p>}
+                </div>
+              </article>;
+            })}
+            {run.isPending && <p role="status" className="text-sm text-slate-600">Reviewing case evidence…</p>}
+            <div ref={lastAnswer} />
+          </div>
+          {run.isError && <Alert tone="danger">{friendlyError(run.error)}</Alert>}
+          <form onSubmit={submit} className="shrink-0 space-y-2 border-t border-slate-200 pt-3">
+            <Field label="Ask the Copilot">
+              {(props) => <Textarea {...props} rows={2} maxLength={1000} value={question} disabled={!caseId || run.isPending}
+                onChange={(event) => setQuestion(event.target.value)} />}
+            </Field>
+            <Button type="submit" disabled={!caseId || !question.trim()} loading={run.isPending}
+              icon={<Send className="h-4 w-4" aria-hidden />}>Send</Button>
+          </form>
+        </div>
+      </Drawer>
+      {evidenceId !== null && <EvidenceDrawer evidenceId={evidenceId} onSelect={setEvidenceId} onClose={() => {
+        setEvidenceId(null);
+        setOpen(true);
+      }} />}
+    </>
+  );
+}

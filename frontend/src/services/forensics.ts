@@ -186,6 +186,9 @@ export const getInvestigationNarrative = async (caseId: number, comparison: numb
     comparison === undefined ? `/cases/${caseId}/assistant/narrative` : `/cases/${caseId}/correlations/narrative`,
     { params: comparison === undefined ? undefined : { compareCaseId: comparison }, signal }
   )).data;
+export const askCopilot = async (caseId: number, question: string) =>
+  (await api.post<AssistantResponse>(`/cases/${caseId}/copilot`, { question })).data;
+
 export const askAssistant = async (caseId: number, body: { task: AssistantTask; question?: string; deviceId?: number; maxRecords?: number }) =>
   (await api.post<AssistantResponse>(`/cases/${caseId}/assistant`, body)).data;
 export const getAssistantStatus = async () => (await api.get<AssistantStatus>('/assistant/status')).data;

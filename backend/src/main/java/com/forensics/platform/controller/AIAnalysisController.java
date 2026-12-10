@@ -8,6 +8,14 @@ import com.forensics.platform.service.InvestigationNarrativeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -21,6 +29,9 @@ public class AIAnalysisController {
 
     private final CaseAnalysisService caseAnalysis;
     private final InvestigationNarrativeService narratives;
+    private final Map<String, ArrayDeque<Long>> copilotRequests = new HashMap<>();
+    private static final long COPILOT_WINDOW = Duration.ofMinutes(1).toNanos();
+    private static final int COPILOT_REQUESTS_PER_MINUTE = 6;
 
     public AIAnalysisController(AIAnalysisService aiAnalysisService, CaseAnalysisService caseAnalysis, InvestigationNarrativeService narratives) {
         this.aiAnalysisService = aiAnalysisService;
@@ -47,6 +58,36 @@ public class AIAnalysisController {
     public AIAnalysisResponse assist(@PathVariable Long caseId, @Valid @RequestBody AIAnalysisResponse.Request request,
                                      Authentication authentication) {
         return aiAnalysisService.assist(caseId, request, authentication);
+    }
+
+    public record CopilotQuestion(@NotBlank @Size(max = 1000) String question) {}
+
+    @PostMapping("/cases/{caseId}/copilot")
+    @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
+    public ResponseEntity<?> copilot(@PathVariable Long caseId, @Valid @RequestBody CopilotQuestion request,
+                                     Authentication authentication) {
+        long retryAfter = copilotRetryAfter(authentication.getName());
+        if (retryAfter > 0) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).header("Retry-After", Long.toString(retryAfter))
+                    .body(Map.of("message", "Copilot limit reached. Try again in " + retryAfter + " seconds."));
+        }
+        return ResponseEntity.ok(aiAnalysisService.askCopilot(caseId, request.question(), authentication));
+    }
+
+    private synchronized long copilotRetryAfter(String username) {
+        long now = System.nanoTime();
+        copilotRequests.values().removeIf(requests -> {
+            while (!requests.isEmpty() && now - requests.getFirst() >= COPILOT_WINDOW) {
+                requests.removeFirst();
+            }
+            return requests.isEmpty();
+        });
+        var requests = copilotRequests.computeIfAbsent(username, ignored -> new ArrayDeque<>());
+        if (requests.size() >= COPILOT_REQUESTS_PER_MINUTE) {
+            return (COPILOT_WINDOW - (now - requests.getFirst()) + 999_999_999) / 1_000_000_000;
+        }
+        requests.addLast(now);
+        return 0;
     }
 
     @Operation(summary = "AI service availability and configuration (no secrets are returned)")

@@ -87,6 +87,16 @@ public class AIAnalysisService {
     // Not transactional: the AI call can be slow and must not hold a database connection.
     // findAllForCase fetch-joins everything the payload needs.
     public AIAnalysisResponse assist(Long caseId, AIAnalysisResponse.Request request, Authentication authentication) {
+        return assist(caseId, request, authentication, false);
+    }
+
+    public AIAnalysisResponse askCopilot(Long caseId, String question, Authentication authentication) {
+        return assist(caseId, new AIAnalysisResponse.Request(AIAnalysisResponse.Task.ASK, question, null, null),
+                authentication, true);
+    }
+
+    private AIAnalysisResponse assist(Long caseId, AIAnalysisResponse.Request request, Authentication authentication,
+                                      boolean localOnly) {
         caseAccessService.requireViewable(caseId, authentication);
         String question = request.question() == null ? "" : request.question().trim();
         if ((request.task() == AIAnalysisResponse.Task.SEARCH || request.task() == AIAnalysisResponse.Task.ASK) && question.isEmpty()) {
@@ -116,7 +126,7 @@ public class AIAnalysisService {
                     List.of("The assistant only answers from matching evidence records; it does not guess."),
                     DISCLAIMER, 0, all.size(), 0, Instant.now());
         } else {
-            response = callAiService(request.task(), question, selected, all.size());
+            response = callAiService(request.task(), question, selected, all.size(), localOnly);
         }
 
         auditQuery(caseId, question, response, authentication);
@@ -296,13 +306,14 @@ public class AIAnalysisService {
 
     // ------------------------------------------------------------------ AI service call and grounding
 
-    private AIAnalysisResponse callAiService(AIAnalysisResponse.Task task, String question, List<Evidence> selected, int available) {
+    private AIAnalysisResponse callAiService(AIAnalysisResponse.Task task, String question, List<Evidence> selected, int available,
+                                             boolean localOnly) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("task", task.name().toLowerCase(Locale.ROOT));
         body.put("question", question);
         body.put("records", selected.stream().map(AIAnalysisService::toPayload).toList());
         try {
-            HttpRequest request = HttpRequest.newBuilder(URI.create(serviceUrl + "/v1/assist"))
+            HttpRequest request = HttpRequest.newBuilder(URI.create(serviceUrl + (localOnly ? "/v1/assist/local" : "/v1/assist")))
                     .timeout(timeout)
                     .header("Content-Type", "application/json")
                     .header("Accept", "application/json")

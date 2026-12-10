@@ -4,7 +4,9 @@ from app.config.settings import settings
 from app.schemas.assist import AssistRequest, AssistResponse, ConfigResponse
 from app.schemas.narrative import NarrativeRequest, NarrativeResponse
 from app.services.ai_placeholder_service import assist, describe_config
+from app.services import extractive
 from app.services.gemini import generate
+from app.services.grounding import ground
 
 router = APIRouter(prefix="/v1", tags=["Assistant"])
 
@@ -18,6 +20,11 @@ def config() -> ConfigResponse:
 @router.post("/assist", response_model=AssistResponse)
 def assist_endpoint(request: AssistRequest) -> AssistResponse:
     return assist(request, settings)
+
+
+@router.post("/assist/local", response_model=AssistResponse)
+def local_assist_endpoint(request: AssistRequest) -> AssistResponse:
+    return ground(extractive.run(request), request.records)
 
 
 @router.post("/narrative", response_model=NarrativeResponse)
