@@ -20,11 +20,12 @@ import { TimelinePanel } from '../timeline/TimelinePanel';
 import { RelationshipExplorer } from '../relationships/RelationshipExplorer';
 import { AssistantPanel } from '../assistant/AssistantPanel';
 import { WorkspacePanel } from '../workspace/WorkspacePanel';
+import { ContradictionsPanel } from './ContradictionsPanel';
 import { CaseReportsPanel } from '../reports/CaseReportsPanel';
 import { WorkflowLinks } from '../investigation/common';
 import type { CaseDetail } from '../../types/api';
 
-const TAB_IDS = ['overview', 'evidence', 'files', 'timeline', 'relationships', 'assistant', 'workspace', 'reports', 'activity'] as const;
+const TAB_IDS = ['overview', 'evidence', 'files', 'timeline', 'relationships', 'contradictions', 'assistant', 'workspace', 'reports', 'activity'] as const;
 type TabId = (typeof TAB_IDS)[number];
 
 export default function CaseDetailPage() {
@@ -92,6 +93,7 @@ export default function CaseDetailPage() {
         { id: 'files', label: 'Files & integrity', count: data.evidenceSummary.evidenceFiles },
         { id: 'timeline', label: 'Timeline' },
         { id: 'relationships', label: 'Relationships' },
+        { id: 'contradictions', label: 'Contradictions' },
         { id: 'assistant', label: 'Assistant' },
         { id: 'workspace', label: 'Workspace', count: data.findingSummary.total },
         { id: 'reports', label: 'Reports', count: data.reports.length },
@@ -104,6 +106,7 @@ export default function CaseDetailPage() {
         {tab === 'files' && <EvidenceFilesPanel key={caseId} caseId={caseId} canEdit={data.canEdit} devices={data.devices} />}
         {tab === 'timeline' && <TimelinePanel caseId={caseId} devices={data.devices} />}
         {tab === 'relationships' && <RelationshipExplorer caseId={caseId} devices={data.devices} />}
+        {tab === 'contradictions' && <ContradictionsPanel key={caseId} caseId={caseId} canEdit={data.canEdit} />}
         {tab === 'assistant' && <AssistantPanel key={caseId} caseId={caseId} canCreateFindings={data.canEdit} devices={data.devices} />}
         {tab === 'workspace' && <WorkspacePanel caseId={caseId} canEdit={data.canEdit} />}
         {tab === 'reports' && <CaseReportsPanel caseId={caseId} canEdit={data.canEdit} />}

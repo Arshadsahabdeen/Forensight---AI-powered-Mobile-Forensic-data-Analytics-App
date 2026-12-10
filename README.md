@@ -16,6 +16,7 @@ Forensight ingests mobile extraction files, preserves the originals with SHA-256
 | **Correlation engine** | Deterministic, documented rules: communication records, address-book entries, identifiers seen on each device, identifiers shared between devices, the same communication captured on two devices, and time proximity to location records. Every relationship states its rule, whether it is **stated by records** or **inferred**, an explanation, and its supporting record IDs. Phone numbers are matched on their last 10 digits, and such merges are disclosed. |
 | **Relationship explorer** | Interactive graph of people, numbers, accounts, locations, devices and, optionally, individual events. Supports search, type and basis filters, zoom, pan, focus with step-wise expansion, a detail panel with supporting records, and a list view. |
 | **Evidence assistant** | Local question answering, summaries and entity extraction over case evidence. An optional Gemini narrator for the fictional workspace explains structured case and comparison facts with links back to the local evidence. If the AI service is down, a labelled local fallback is available. |
+| **Evidence Contradiction & Investigation Hypothesis Engine** | Scans a case for conflicting location and call-duration records, links their source evidence, offers competing explanations and stores review history. |
 | **Workspace** | Bookmarks, notes and findings. Each finding states its basis (verified fact, inference or AI-suggested) and links supporting records. Findings go through a review workflow, and authors cannot review their own work. A chronological narrative is built from the findings. |
 | **Reports** | Built from a stored JSON snapshot plus its SHA-256, so they can be reproduced and checked for alteration. Sections cover case details, devices, evidence sources with hashes, an overview, findings (with AI content marked), key events, methodology, data-driven limitations and the audit trail. PDF export is rendered from the snapshot. |
 | **Security** | JWT access tokens and rotating refresh tokens. Server-side role and case-assignment checks on every endpoint. Idle-session timeout is enforced by both browser and server. Maintenance mode is enforced. Accounts are disabled rather than deleted. Cases or devices holding evidence cannot be deleted. Errors never expose stack traces, SQL, tokens or evidence content. |
@@ -104,6 +105,15 @@ All settings are environment variables. [.env.example](.env.example) lists them 
 | `PROCESSING_WORKERS` | `2` | Number of parallel import jobs |
 | `AI_MAX_RECORDS` | `150` | Maximum records the backend sends to the AI service per request |
 | `GEMINI_KEY_RESOURCE`, `GEMINI_CREDENTIALS_HOST_FILE` | unset | Optional Gemini Copilot and summaries for the isolated fictional workspace |
+
+## Test the Evidence Contradiction & Investigation Hypothesis Engine
+
+1. Open a test case and go to **Files & integrity**. Upload [contradiction-handset.xml](datasets/samples/contradiction-handset.xml) and wait for the import to finish.
+2. Open **Contradictions** and select **Rescan evidence**. The sample produces a location conflict near Coimbatore and a call-duration conflict (18 seconds versus 74 seconds).
+3. Select a conflict and open both cited evidence records. Compare their UTC times, source references and suggested verification steps.
+4. As an admin or the assigned investigator, save an **Investigating** review with a note. Refresh and confirm the review is still there. **Resolved** requires choosing a corroborated record and adding a note. Reviewers can read the history.
+
+The engine runs locally. It flags exact-timestamp location observations from the same device within five minutes when, after allowing for both reported accuracy radii, they are at least 500 meters apart and imply more than 150 meters of travel per second. It flags calls with the same exact start time, device, directed participants and application label (including when both labels are missing) if the reported durations differ by more than five seconds. The scan evaluates up to 5,000 recently imported location and call records and displays up to 100 findings. The panel shows when either limit is reached. Each finding links the original source references and provides competing explanations for investigator verification.
 
 ## Local development
 

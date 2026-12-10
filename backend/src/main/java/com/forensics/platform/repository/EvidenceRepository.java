@@ -91,6 +91,18 @@ public interface EvidenceRepository
             """)
     List<Evidence> findAllForCase(@Param("caseId") Long caseId);
 
+    @Query("""
+            select new com.forensics.platform.dto.ContradictionDtos$Observation(
+              e.id, d.id, d.deviceName, e.artifactType, f.id, e.sourceRecordRef, e.eventTime, e.timestampStatus,
+              e.locationEventTime, e.locationTimestampStatus, e.latitude, e.longitude, e.locationAccuracyMeters,
+              e.source, e.target, e.applicationSource, e.communicationDirection, e.callDurationSeconds)
+            from Evidence e join e.device d left join e.sourceFile f
+            where d.investigationCase.id = :caseId and e.artifactType in ('LOCATION', 'CALL')
+            order by e.id desc
+            """)
+    List<com.forensics.platform.dto.ContradictionDtos.Observation> findForContradictionScan(
+            @Param("caseId") long caseId, Pageable pageable);
+
     interface AssistantIdentifierRow {
         Long getEvidenceId();
         Long getCaseId();

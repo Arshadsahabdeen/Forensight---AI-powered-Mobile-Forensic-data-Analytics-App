@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<UFDR>
+  <device manufacturer="Archive Labs" model="Training Handset" deviceName="Coimbatore comparison handset"
+          imei="999990000000026" />
+  <location latitude="11.017600" longitude="76.966300" provider="GPS" accuracyMeters="12"
+            timestamp="2026-11-20T18:42:00+05:30" gpsTimestamp="2026-11-20T18:42:00+05:30">
+    <address>RS Puram, Coimbatore</address>
+  </location>
+  <location latitude="11.049800" longitude="76.790000" provider="GPS" accuracyMeters="18"
+            timestamp="2026-11-20T18:42:04+05:30" gpsTimestamp="2026-11-20T18:42:04+05:30">
+    <address>Thondamuthur, Coimbatore</address>
+  </location>
+  <callRecord sender="+12025550101" receiver="+12025550102" app="Phone" direction="outgoing"
+              durationSeconds="18" timestamp="2026-11-20T18:43:00+05:30" />
+  <callRecord sender="+12025550101" receiver="+12025550102" app="Phone" direction="outgoing"
+              durationSeconds="74" timestamp="2026-11-20T18:43:00+05:30" />
+</UFDR>

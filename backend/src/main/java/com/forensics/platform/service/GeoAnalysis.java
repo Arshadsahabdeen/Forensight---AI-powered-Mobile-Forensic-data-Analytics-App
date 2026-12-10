@@ -237,10 +237,14 @@ final class GeoAnalysis {
     }
 
     private static double distance(Coordinates from, Coordinates to) {
-        double a = Math.sin(Math.toRadians(to.latitude() - from.latitude()) / 2);
-        double b = Math.sin(Math.toRadians(to.longitude() - from.longitude()) / 2);
-        double haversine = a * a + Math.cos(Math.toRadians(from.latitude()))
-                * Math.cos(Math.toRadians(to.latitude())) * b * b;
+        return distanceMeters(from.latitude(), from.longitude(), to.latitude(), to.longitude());
+    }
+
+    static double distanceMeters(double fromLat, double fromLon, double toLat, double toLon) {
+        double a = Math.sin(Math.toRadians(toLat - fromLat) / 2);
+        double b = Math.sin(Math.toRadians(toLon - fromLon) / 2);
+        double haversine = a * a + Math.cos(Math.toRadians(fromLat))
+                * Math.cos(Math.toRadians(toLat)) * b * b;
         return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(Math.clamp(haversine, 0, 1)));
     }
 
