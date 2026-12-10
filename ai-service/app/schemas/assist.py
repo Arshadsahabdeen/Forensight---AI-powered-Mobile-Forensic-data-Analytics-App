@@ -37,6 +37,7 @@ class EvidenceRecord(BaseModel):
     callDurationSeconds: int | None = None
     communicationGroup: str | None = None
     fileName: str | None = None
+    sourceFileName: str | None = None
     sourceRecordRef: str | None = None
 
 

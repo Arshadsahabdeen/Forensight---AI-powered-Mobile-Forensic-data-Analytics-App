@@ -121,3 +121,31 @@ def test_copilot_requires_opt_in_and_verifies_billing_for_each_turn(monkeypatch,
     blocked = fake_google(monkeypatch, billed=True)
     assert gemini.chat(request, settings).status == "LOCAL"
     assert blocked == ["cloudbilling.googleapis.com"]
+
+
+def test_operator_confirmed_key_is_scoped_to_copilot(monkeypatch, tmp_path):
+    local_key = "fictional-test-key-fixture"
+    key_file = tmp_path / "key"
+    key_file.write_text(local_key, encoding="utf-8")
+    settings = Settings(gemini_unbilled_project_key_file=str(key_file),
+                        gemini_state_file=str(tmp_path / "quota.sqlite3"))
+    request = CopilotRequest(question="How are these cases connected?", observations=["A phone appears in both cases."])
+    calls = []
+    real_client = httpx.Client
+
+    def respond(outgoing):
+        calls.append(outgoing.url.host)
+        assert outgoing.headers["x-goog-api-key"] == local_key
+        return httpx.Response(200, json={"candidates": [{"finishReason": "STOP", "content": {"parts": [
+            {"text": json.dumps({"points": [{"text": "They share a recorded phone number.", "refs": [1]}]})}
+        ]}}]})
+
+    monkeypatch.setattr(gemini.httpx, "Client", lambda **kwargs: real_client(
+        transport=httpx.MockTransport(respond), **kwargs))
+    assert gemini.chat(request, settings).status == "LOCAL"
+    settings.gemini_copilot_enabled = True
+    assert gemini.generate(FACTS, settings).status == "LOCAL"
+    for _ in range(gemini.REQUESTS_PER_MINUTE):
+        assert gemini.chat(request, settings).status == "GEMINI"
+    assert gemini.chat(request, settings).status == "LIMITED"
+    assert calls == ["generativelanguage.googleapis.com"] * gemini.REQUESTS_PER_MINUTE

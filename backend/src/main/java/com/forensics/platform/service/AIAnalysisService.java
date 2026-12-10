@@ -368,6 +368,7 @@ public class AIAnalysisService {
         String primary = join(e.getContent(), e.getTitle()).toLowerCase(Locale.ROOT);
         String secondary = join(e.getSource(), e.getTarget(), e.getPhoneNumber(), e.getContactName(),
                 e.getLocation(), e.getArtifactType(), e.getApplicationSource(), e.getFileName(),
+                e.getSourceFile() == null ? null : e.getSourceFile().getOriginalFileName(), e.getSourceRecordRef(),
                 e.getDevice() == null ? null : e.getDevice().getDeviceName(), e.getOriginalTimestamp(),
                 e.getEventTime() == null ? null : e.getEventTime().toString())
                 .toLowerCase(Locale.ROOT);
@@ -547,6 +548,7 @@ public class AIAnalysisService {
         record.put("callDurationSeconds", e.getCallDurationSeconds());
         record.put("communicationGroup", e.getCommunicationGroup());
         record.put("fileName", e.getFileName());
+        record.put("sourceFileName", e.getSourceFile() == null ? null : e.getSourceFile().getOriginalFileName());
         record.put("sourceRecordRef", e.getSourceRecordRef());
         record.put("type", EvidenceCategories.normalizeType(e.getArtifactType()));
         record.put("category", EvidenceCategories.resolve(e.getArtifactType()).name());

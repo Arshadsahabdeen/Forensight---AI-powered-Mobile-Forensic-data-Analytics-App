@@ -129,9 +129,17 @@ Development accounts (created only when missing, and only with `SEED_DEVELOPMENT
 
 ### Gemini Copilot and summaries for the fictional workspace
 
-Enable the Gemini overlay only on a separate workspace containing fictional data. For each Copilot prompt, Google receives the current question, up to two earlier questions from that case and up to five short case observations. Google may use free-tier request content to improve its products. Cloud calls use the verified unbilled project, and the Copilot shows **Answered by Gemini** only when Google returned a valid answer. If the project is unverified, Gemini is unavailable, or the shared cloud quota is reached, the Copilot shows the local answer.
+Enable the Gemini overlay only on a separate workspace containing fictional data. For each Copilot prompt, Google receives the current question, up to two earlier questions from that case and up to five short case observations. Google may use free-tier request content to improve its products. The Copilot shows **Answered by Gemini** when Google returns a valid answer. If configuration is missing, Gemini is unavailable, or the shared cloud quota is reached, the Copilot shows the local answer.
 
-Create or use a dedicated Google Cloud project with no billing account. Enable Gemini Developer API, Cloud Billing API, and API Keys API. Configure a replacement Gemini key and a Google credentials JSON with read access on that same project (`resourcemanager.projects.get` and `apikeys.keys.getKeyString`). Store the credentials outside the repository. Set these values in the ignored local `.env`:
+Copilot can find imported records by artifact filename or by the original extraction filename when provenance is available. It searches indexed records within the selected case and gives references to review locally. Original archives and media stay in evidence storage.
+
+If you have already confirmed that your Google project has billing disabled, the fictional workspace also supports a Copilot-only API key setup. Save the key in a private file outside the repository and set `GEMINI_API_KEY_HOST_FILE` to its absolute path in the ignored local `.env`. Google accepts the same key on paid and unpaid projects, so this setup relies on your confirmation and requires billing to remain disabled. The same model and app limits apply.
+
+```powershell
+docker compose -p forensight-investigations -f docker-compose.yml -f docker-compose.demo.yml -f docker-compose.gemini-key.yml up -d --build --wait
+```
+
+For automatic billing verification and Gemini summary buttons, create or use a dedicated Google Cloud project with no billing account. Enable Gemini Developer API, Cloud Billing API, and API Keys API. Configure a replacement Gemini key and a Google credentials JSON with read access on that same project (`resourcemanager.projects.get` and `apikeys.keys.getKeyString`). Store the credentials outside the repository. Set these values in the ignored local `.env`:
 
 ```dotenv
 GEMINI_KEY_RESOURCE=projects/PROJECT_NUMBER/locations/global/keys/KEY_ID

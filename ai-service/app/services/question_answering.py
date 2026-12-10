@@ -157,7 +157,8 @@ def answer_question(question: str, records: list[EvidenceRecord], terms: list[st
     for record in records[:MAX_ANSWER_RECORDS]:
         parts = [f"{_display(record.type, 100)} artifact" if record.type else "Evidence artifact"]
         artifact = _fields((
-            ("title", record.title), ("file", record.fileName), ("record reference", record.sourceRecordRef),
+            ("source extraction", record.sourceFileName), ("title", record.title),
+            ("file", record.fileName), ("record reference", record.sourceRecordRef),
             ("application", record.applicationSource), ("device", record.device),
         ))
         if artifact:

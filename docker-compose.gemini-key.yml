@@ -1,0 +1,20 @@
+# Use only with docker-compose.demo.yml and an API key from a project with billing disabled.
+services:
+  ai-service:
+    environment:
+      GEMINI_COPILOT_ENABLED: "true"
+      GEMINI_UNBILLED_PROJECT_KEY_FILE: /run/secrets/gemini_api_key
+    secrets:
+      - gemini_api_key
+    volumes:
+      - gemini-state:/app/state
+  backend:
+    environment:
+      APP_AI_GEMINI_COPILOT: "true"
+
+secrets:
+  gemini_api_key:
+    file: ${GEMINI_API_KEY_HOST_FILE:?Set the path to the key file for the project with billing disabled}
+
+volumes:
+  gemini-state:

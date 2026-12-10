@@ -2,6 +2,7 @@
 from contextlib import closing
 from hashlib import sha256
 import json
+from pathlib import Path
 import re
 import sqlite3
 import time
@@ -146,15 +147,23 @@ def chat(request: CopilotRequest, settings: Settings) -> NarrativeResponse:
 
 def request_points(payload: bytes, ref_count: int, settings: Settings, *, cache: bool) -> NarrativeResponse:
     resource = KEY_RESOURCE.fullmatch(settings.gemini_key_resource)
-    if not resource or not settings.gemini_credentials_file:
-        return NarrativeResponse(status="LOCAL")
-
     if len(payload) > MAX_REQUEST_BYTES:
         return NarrativeResponse(status="LIMITED")
-    project = resource.group(1)
     digest = sha256(MODEL.encode() + payload).hexdigest()
     now = time.time()
     try:
+        key = ""
+        if resource and settings.gemini_credentials_file:
+            project = resource.group(1)
+        elif (not cache and not settings.gemini_key_resource and not settings.gemini_credentials_file
+              and settings.gemini_unbilled_project_key_file):
+            key = Path(settings.gemini_unbilled_project_key_file).read_text(encoding="utf-8").strip()
+            if not re.fullmatch(r"[a-zA-Z0-9._-]{20,256}", key):
+                return NarrativeResponse(status="LOCAL")
+            project = "operator-confirmed:" + sha256(key.encode()).hexdigest()
+        else:
+            return NarrativeResponse(status="LOCAL")
+
         with closing(open_ledger(settings.gemini_state_file)) as db:
             if cache:
                 saved = db.execute("SELECT content FROM narratives WHERE project=? AND digest=? AND created>?",
@@ -165,7 +174,8 @@ def request_points(payload: bytes, ref_count: int, settings: Settings, *, cache:
                 return NarrativeResponse(status="LIMITED")
 
             with httpx.Client(timeout=8, follow_redirects=False, trust_env=False) as client:
-                key = verified_key(client, settings.gemini_credentials_file, resource.group(0), project)
+                if not key:
+                    key = verified_key(client, settings.gemini_credentials_file, resource.group(0), project)
                 response = client.post(
                     f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent",
                     headers={"x-goog-api-key": key, "Content-Type": "application/json"},

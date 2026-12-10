@@ -41,7 +41,8 @@ def record_text(record: EvidenceRecord, *, include_metadata: bool = False) -> st
     parts = [record.type, record.title, record.content, record.source, record.target, record.phoneNumber,
              record.contactName, record.location]
     if include_metadata:
-        parts.extend(((record.type or "").replace("_", " "), record.category, record.fileName, record.sourceRecordRef,
+        parts.extend(((record.type or "").replace("_", " "), record.category, record.fileName,
+                      record.sourceFileName, record.sourceRecordRef,
                       record.applicationSource, record.communicationGroup, record.device, record.originalTimestamp,
                       record.locationSource, record.locationOriginalTimestamp))
         for timestamp in (record.time, record.locationEventTime):

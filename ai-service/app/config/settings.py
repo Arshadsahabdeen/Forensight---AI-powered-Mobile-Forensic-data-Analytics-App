@@ -25,6 +25,7 @@ class Settings(BaseSettings):
 
     max_records: int = 500
     gemini_copilot_enabled: bool = False
+    gemini_unbilled_project_key_file: str = ""
     gemini_key_resource: str = ""
     gemini_credentials_file: str = ""
     gemini_state_file: str = "/app/state/gemini.sqlite3"
