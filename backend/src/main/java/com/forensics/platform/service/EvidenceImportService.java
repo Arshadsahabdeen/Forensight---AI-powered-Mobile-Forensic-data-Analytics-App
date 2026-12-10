@@ -3,6 +3,8 @@ package com.forensics.platform.service;
 import com.forensics.platform.entity.Device;
 import com.forensics.platform.entity.Evidence;
 import com.forensics.platform.entity.EvidenceSourceFile;
+import com.forensics.platform.entity.EvidenceOccurrence;
+import jakarta.persistence.EntityManager;
 import com.forensics.platform.entity.TimestampStatus;
 import com.forensics.platform.repository.DeviceRepository;
 import com.forensics.platform.repository.EvidenceRepository;
@@ -10,6 +12,7 @@ import com.forensics.platform.repository.EvidenceSourceFileRepository;
 import com.forensics.platform.ufdr.EvidenceExtractor.ExtractedRecord;
 import com.forensics.platform.ufdr.EvidenceExtractor.ExtractionResult;
 import com.forensics.platform.ufdr.UFDRImportService;
+import com.forensics.platform.ufdr.MediaFingerprints;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +39,7 @@ public class EvidenceImportService {
             EnumSet.of(TimestampStatus.MISSING, TimestampStatus.UNPARSEABLE, TimestampStatus.ASSUMED_UTC, TimestampStatus.DATE_ONLY);
 
     private final EvidenceRepository evidenceRepository;
+    private final EntityManager entityManager;
     private final DeviceRepository deviceRepository;
     private final EvidenceSourceFileRepository fileRepository;
     private final UFDRImportService deviceResolver;
@@ -43,9 +47,10 @@ public class EvidenceImportService {
 
     public EvidenceImportService(EvidenceRepository evidenceRepository, EvidenceSourceFileRepository fileRepository,
                                  UFDRImportService deviceResolver, EvidenceNormalizationService normalizationService,
-                                 DeviceRepository deviceRepository) {
+                                 DeviceRepository deviceRepository, EntityManager entityManager) {
         this.evidenceRepository = evidenceRepository;
         this.deviceRepository = deviceRepository;
+        this.entityManager = entityManager;
         this.fileRepository = fileRepository;
         this.deviceResolver = deviceResolver;
         this.normalizationService = normalizationService;
@@ -55,7 +60,8 @@ public class EvidenceImportService {
                                 int duplicatesSkipped, int timestampIssues, int recordsEnriched) {}
 
     @Transactional
-    public ImportOutcome persist(Long fileId, ExtractionResult extraction, String actor, boolean reprocess) {
+    public ImportOutcome persist(Long fileId, ExtractionResult extraction, String actor, boolean reprocess,
+                                 MediaFingerprints fingerprints) {
         EvidenceSourceFile file = fileRepository.findWithCaseById(fileId)
                 .orElseThrow(() -> new IllegalStateException("Evidence file " + fileId + " not found"));
 
@@ -74,20 +80,32 @@ public class EvidenceImportService {
             }
         }
         List<Evidence> enriched = new ArrayList<>();
-        Set<String> existingHashes = new HashSet<>(evidenceRepository.findRecordHashesForDevice(device.getId()));
+        Map<String, EvidenceRepository.StoredRecordHash> storedRecords = new HashMap<>();
+        for (var stored : evidenceRepository.findRecordHashesForDevice(device.getId())) {
+            storedRecords.putIfAbsent(stored.getHash(), stored);
+        }
+        Set<String> existingHashes = new HashSet<>(storedRecords.keySet());
+        Set<Long> duplicateIds = new HashSet<>();
         List<Evidence> toSave = new ArrayList<>();
         int duplicates = 0;
         int timestampIssues = 0;
 
         for (ExtractedRecord record : extraction.records()) {
-            String recordHash = recordHash(record);
+            var fingerprint = fingerprints.get(record);
+            String recordHash = recordHash(record, fingerprint == null ? null : fingerprint.sha256());
             Evidence previous = previousByReference.get(record.sourceRecordRef());
             if (previous != null && record.artifactType().equals(previous.getArtifactType())) {
                 existingHashes.add(recordHash);
-                if (enrich(previous, record)) enriched.add(previous);
+                boolean fieldsAdded = enrich(previous, record);
+                if (applyMediaFingerprint(previous, fingerprint) || fieldsAdded) enriched.add(previous);
                 continue;
             }
             if (!existingHashes.add(recordHash)) {
+                var original = storedRecords.get(recordHash);
+                if (!reprocess && original != null && !fileId.equals(original.getFileId()) && duplicateIds.add(original.getId())) {
+                    entityManager.persist(new EvidenceOccurrence(fileId, original.getId(), record.sourceRecordRef(),
+                            fingerprint == null ? null : fingerprint.sha256(), fingerprint != null && fingerprint.verified()));
+                }
                 duplicates++;
                 continue;
             }
@@ -113,6 +131,7 @@ public class EvidenceImportService {
             evidence.setOriginalTimezone(truncate(record.timestamp().originalTimezone(), 40));
             evidence.setTimestampStatus(record.timestamp().status());
             enrich(evidence, record);
+            applyMediaFingerprint(evidence, fingerprint);
             if (TIMESTAMP_ISSUES.contains(record.timestamp().status())) {
                 timestampIssues++;
             }
@@ -182,6 +201,10 @@ public class EvidenceImportService {
      * source file is excluded so the same record arriving in a second extraction is recognised.
      */
     public static String recordHash(ExtractedRecord record) {
+        return recordHash(record, null);
+    }
+
+    private static String recordHash(ExtractedRecord record, String mediaSha256) {
         StringBuilder canonical = new StringBuilder();
         for (Object value : new Object[]{
                 record.artifactType(), record.title(), record.content(), record.source(), record.target(),
@@ -190,12 +213,21 @@ public class EvidenceImportService {
         }) {
             canonical.append(value == null ? "␀" : value.toString()).append('\u001f');
         }
+        if (mediaSha256 != null) canonical.append(mediaSha256);
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(canonical.toString().getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 is unavailable", ex);
         }
+    }
+
+    private static boolean applyMediaFingerprint(Evidence evidence, MediaFingerprints.Fingerprint fingerprint) {
+        if (fingerprint == null || evidence.isMediaHashVerified()
+                || (evidence.getMediaSha256() != null && !fingerprint.verified())) return false;
+        evidence.setMediaSha256(fingerprint.sha256());
+        evidence.setMediaHashVerified(fingerprint.verified());
+        return true;
     }
 
     private static String truncate(String value, int max) {

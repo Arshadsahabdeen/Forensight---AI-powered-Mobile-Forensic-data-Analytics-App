@@ -24,10 +24,10 @@ import java.util.Map;
 public final class EvidenceExtractor {
 
     public record DeviceInfo(String manufacturer, String brand, String model, String imei,
-                             String serialNumber, String operatingSystem, String osVersion) {
+                             String serialNumber, String operatingSystem, String osVersion, String deviceName) {
         public boolean isEmpty() {
             return manufacturer == null && brand == null && model == null && imei == null
-                    && serialNumber == null && operatingSystem == null && osVersion == null;
+                    && serialNumber == null && operatingSystem == null && osVersion == null && deviceName == null;
         }
     }
 
@@ -50,7 +50,9 @@ public final class EvidenceExtractor {
             String applicationSource,
             String communicationDirection,
             Long callDurationSeconds,
-            String communicationGroup
+            String communicationGroup,
+            String mediaPath,
+            String mediaSha256
     ) {}
 
     public record ExtractionResult(String rootElement, DeviceInfo device, List<ExtractedRecord> records, List<String> warnings) {}
@@ -85,7 +87,7 @@ public final class EvidenceExtractor {
             Map.entry("applicationlocation", "LOCATION")
     );
 
-    private static final int MAX_FIELD_LENGTH = 20_000;
+    public static final int MAX_FIELD_LENGTH = 20_000;
 
     private EvidenceExtractor() {
     }
@@ -95,6 +97,9 @@ public final class EvidenceExtractor {
         List<ExtractedRecord> records = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
         DeviceInfo device = extractDevice(root);
+        if (CellebriteReport.isReport(root)) {
+            return CellebriteReport.extract(root);
+        }
         collect(root, "/" + root.getNodeName(), null, records);
         if (records.isEmpty()) {
             warnings.add("No supported evidence records were found in the XML document.");
@@ -108,7 +113,7 @@ public final class EvidenceExtractor {
             device = firstDescendant(root, "device");
         }
         if (device == null) {
-            return new DeviceInfo(null, null, null, null, null, null, null);
+            return new DeviceInfo(null, null, null, null, null, null, null, null);
         }
         return new DeviceInfo(
                 leaf(device, "manufacturer"),
@@ -117,11 +122,12 @@ public final class EvidenceExtractor {
                 leaf(device, "imei"),
                 leaf(device, "serialNumber", "serial"),
                 leaf(device, "operatingSystem", "os", "platform"),
-                leaf(device, "osVersion", "version")
+                leaf(device, "osVersion", "version"),
+                leaf(device, "deviceName", "phoneName", "name")
         );
     }
 
-    private record Conversation(String application, String group) {}
+    record Conversation(String application, String group) {}
 
     private static void collect(Element element, String path, Conversation conversation, List<ExtractedRecord> records) {
         Map<String, Integer> siblingCounts = new HashMap<>();
@@ -147,7 +153,7 @@ public final class EvidenceExtractor {
         }
     }
 
-    private static ExtractedRecord toRecord(Element element, String type, String reference, Conversation conversation) {
+    static ExtractedRecord toRecord(Element element, String type, String reference, Conversation conversation) {
         String timestampText = field(element, "timestamp", "datetime", "eventTime", "time", "date", "sent", "created");
         String zone = field(element, "timezone", "tz", "utcOffset");
         TimestampParser.ParsedTimestamp timestamp = TimestampParser.parse(timestampText, zone);
@@ -261,11 +267,17 @@ public final class EvidenceExtractor {
                 limit(app, 120),
                 limit(direction, 40),
                 durationSeconds,
-                limit(group, 255)
+                limit(group, 255),
+                isMedia(type) ? field(element, "archivePath", "localPath", "path", "fileName", "name") : null,
+                isMedia(type) ? field(element, "sha256", "hashSha256") : null
         );
     }
 
-    private static String localName(Element element) {
+    static boolean isMedia(String type) {
+        return "PHOTO".equals(type) || "VIDEO".equals(type);
+    }
+
+    static String localName(Element element) {
         String name = element.getLocalName() == null ? element.getNodeName() : element.getLocalName();
         return name.substring(name.lastIndexOf(':') + 1).toLowerCase(Locale.ROOT);
     }

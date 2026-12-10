@@ -1,6 +1,7 @@
 import { api } from './api';
 import type {
   AdminUser,
+  BatchDeviceLinksResult,
   AssistantResponse,
   AssistantStatus,
   AssistantTask,
@@ -103,11 +104,11 @@ export const getRelatedEvidence = async (id: number) => (await api.get<RelatedEv
 export const getEvidenceFilters = async () => (await api.get<FilterOptions>('/evidence/filters')).data;
 
 // ---------- evidence files & processing
-export async function uploadEvidenceFile(caseId: number, file: File, deviceId?: number, onProgress?: (percent: number) => void) {
+export async function uploadEvidenceFile(caseId: number, file: File, deviceId?: number, onProgress?: (percent: number) => void, reuseExisting?: boolean) {
   const form = new FormData();
   form.append('file', file);
   const { data } = await api.post<UploadResponse>(`/cases/${caseId}/evidence-files`, form, {
-    params: compact({ deviceId }),
+    params: compact({ deviceId, reuseExisting }),
     headers: { 'Content-Type': 'multipart/form-data' },
     timeout: 0,
     onUploadProgress: (event) => {
@@ -118,6 +119,10 @@ export async function uploadEvidenceFile(caseId: number, file: File, deviceId?: 
 }
 export const reprocessEvidenceFile = async (id: number) => (await api.post<UploadResponse>(`/evidence-files/${id}/reprocess`)).data;
 export const getEvidenceFiles = async (caseId: number) => (await api.get<EvidenceFile[]>(`/cases/${caseId}/evidence-files`)).data;
+export const getBatchDeviceLinks = async (caseId: number, fileIds: number[], signal: AbortSignal) =>
+  (await api.get<BatchDeviceLinksResult>('/cases/' + caseId + '/evidence-files/links', {
+    params: { fileIds: fileIds.join(',') }, signal, timeout: 120_000
+  })).data;
 export const verifyEvidenceFile = async (id: number) => (await api.post<Verification>(`/evidence-files/${id}/verify`)).data;
 export const recordCustodyTransfer = (id: number, recipient: string, reference: string) =>
   api.post(`/evidence-files/${id}/custody/transfers`, { recipient, reference });

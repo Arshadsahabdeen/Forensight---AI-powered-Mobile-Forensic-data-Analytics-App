@@ -34,12 +34,15 @@ import java.util.List;
 public class EvidenceFileController {
 
     private final EvidenceFileService fileService;
+    private final com.forensics.platform.service.BatchDeviceLinks batchLinks;
     private final ProcessingJobRunner jobRunner;
     private final EvidenceCertificateService certificateService;
     private final ProcessingJobService jobService;
 
-    public EvidenceFileController(EvidenceFileService fileService, ProcessingJobRunner jobRunner, ProcessingJobService jobService, EvidenceCertificateService certificateService) {
+    public EvidenceFileController(EvidenceFileService fileService, ProcessingJobRunner jobRunner, ProcessingJobService jobService, EvidenceCertificateService certificateService,
+                                  com.forensics.platform.service.BatchDeviceLinks batchLinks) {
         this.fileService = fileService;
+        this.batchLinks = batchLinks;
         this.certificateService = certificateService;
         this.jobRunner = jobRunner;
         this.jobService = jobService;
@@ -50,9 +53,10 @@ public class EvidenceFileController {
     @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR')")
     public ResponseEntity<UploadResponse> upload(@PathVariable Long caseId,
                                                  @RequestParam(required = false) Long deviceId,
+                                                 @RequestParam(defaultValue = "false") boolean reuseExisting,
                                                  @RequestPart("file") MultipartFile file,
                                                  Authentication authentication) {
-        return accepted(fileService.receive(caseId, deviceId, file, authentication), authentication);
+        return accepted(fileService.receive(caseId, deviceId, file, reuseExisting, authentication), authentication);
     }
 
     /**
@@ -60,6 +64,9 @@ public class EvidenceFileController {
      * the current state (already final when processing runs synchronously).
      */
     ResponseEntity<UploadResponse> accepted(UploadResponse received, Authentication authentication) {
+        if (received.job() == null) {
+            return ResponseEntity.ok(new UploadResponse(received.file(), received.file().latestJob(), received.message()));
+        }
         jobRunner.submit(received.job().id());
         EvidenceFileResponse file = fileService.get(received.file().id(), authentication);
         var job = jobService.detail(received.job().id(), authentication).job();
@@ -71,6 +78,14 @@ public class EvidenceFileController {
     @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR')")
     public ResponseEntity<UploadResponse> reprocess(@PathVariable Long fileId, Authentication authentication) {
         return accepted(fileService.reprocess(fileId, authentication), authentication);
+    }
+
+    @GetMapping("/cases/{caseId}/evidence-files/links")
+    @PreAuthorize("hasAnyRole('ADMIN','INVESTIGATOR','REVIEWER')")
+    public com.forensics.platform.service.BatchDeviceLinks.Result links(@PathVariable Long caseId,
+                                                                     @RequestParam List<Long> fileIds,
+                                                                     Authentication authentication) {
+        return batchLinks.compare(caseId, fileIds, authentication);
     }
 
     @GetMapping("/cases/{caseId}/evidence-files")

@@ -1,0 +1,2 @@
+ALTER TABLE evidence ADD COLUMN media_sha256 VARCHAR(64);
+ALTER TABLE evidence ADD COLUMN media_hash_verified BOOLEAN NOT NULL DEFAULT FALSE;

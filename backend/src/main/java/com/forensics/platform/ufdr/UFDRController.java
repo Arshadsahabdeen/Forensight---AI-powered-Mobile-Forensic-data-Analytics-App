@@ -40,7 +40,7 @@ public class UFDRController {
                                                  @RequestParam(required = false) Long deviceId,
                                                  @RequestPart("file") MultipartFile file,
                                                  Authentication authentication) {
-        UploadResponse received = fileService.receive(caseId, deviceId, file, authentication);
+        UploadResponse received = fileService.receive(caseId, deviceId, file, false, authentication);
         jobRunner.submit(received.job().id());
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(new UploadResponse(
                 fileService.get(received.file().id(), authentication),

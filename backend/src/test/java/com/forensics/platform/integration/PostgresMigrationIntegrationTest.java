@@ -61,7 +61,7 @@ class PostgresMigrationIntegrationTest extends IntegrationTestSupport {
     void allMigrationsApplyCleanlyOnAFreshDatabase() {
         List<String> versions = jdbcTemplate.queryForList(
                 "select version from flyway_schema_history where success = true and version is not null order by installed_rank", String.class);
-        assertThat(versions).contains("1", "5", "9", "10", "11", "12", "13", "14");
+        assertThat(versions).contains("1", "5", "9", "10", "11", "12", "13", "14", "15", "16", "17");
         assertThat(jdbcTemplate.queryForList("""
                 select indexname from pg_indexes where schemaname = 'public' and tablename = 'evidence'
                 """, String.class)).contains("idx_evidence_geo_device_time", "idx_evidence_geo_device_type_time");

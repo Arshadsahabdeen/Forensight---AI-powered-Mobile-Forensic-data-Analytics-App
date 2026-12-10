@@ -34,6 +34,12 @@ public class Evidence {
     @Column(length = 64)
     private String hashSha256;
 
+    @Column(length = 64)
+    private String mediaSha256;
+
+    @Column(nullable = false)
+    private boolean mediaHashVerified;
+
     /*
      * Generic forensic artifact information.
      */

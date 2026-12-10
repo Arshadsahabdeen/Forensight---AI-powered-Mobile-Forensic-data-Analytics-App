@@ -101,7 +101,7 @@ export default function CaseDetailPage() {
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="mt-6">
         {tab === 'overview' && <Overview data={data} onTab={setTab} />}
         {tab === 'evidence' && <EvidenceBrowser caseId={caseId} />}
-        {tab === 'files' && <EvidenceFilesPanel caseId={caseId} canEdit={data.canEdit} devices={data.devices} />}
+        {tab === 'files' && <EvidenceFilesPanel key={caseId} caseId={caseId} canEdit={data.canEdit} devices={data.devices} />}
         {tab === 'timeline' && <TimelinePanel caseId={caseId} devices={data.devices} />}
         {tab === 'relationships' && <RelationshipExplorer caseId={caseId} devices={data.devices} />}
         {tab === 'assistant' && <AssistantPanel key={caseId} caseId={caseId} canCreateFindings={data.canEdit} devices={data.devices} />}

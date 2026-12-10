@@ -303,6 +303,21 @@ export interface UploadResponse {
   message: string;
 }
 
+export interface BatchDeviceLinksResult {
+  comparedDeviceIds: number[];
+  excludedFileIds: number[];
+  pairs: {
+    firstDeviceId: number;
+    secondDeviceId: number;
+    groups: {
+      kind: 'PHONE' | 'EMAIL' | 'ACCOUNT' | 'WHATSAPP_GROUP' | 'MESSAGE' | 'IMAGE_BYTES' | 'VIDEO_BYTES'
+        | 'REPORTED_IMAGE_HASH' | 'REPORTED_VIDEO_HASH' | 'WIFI_BSSID';
+      count: number;
+      examples: { detail: string; first: { fileId: number; evidenceId: number; sourceRecordRef: string | null }; second: { fileId: number; evidenceId: number; sourceRecordRef: string | null } }[];
+    }[];
+  }[];
+}
+
 export interface Verification {
   fileId: number;
   status: IntegrityStatus;

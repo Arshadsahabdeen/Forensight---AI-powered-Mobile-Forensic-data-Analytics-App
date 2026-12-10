@@ -27,6 +27,9 @@ public interface EvidenceSourceFileRepository extends JpaRepository<EvidenceSour
 
     Optional<EvidenceSourceFile> findByInvestigationCaseIdAndSha256(Long caseId, String sha256);
 
+    @EntityGraph(attributePaths = "device")
+    List<EvidenceSourceFile> findByInvestigationCaseIdAndIdIn(Long caseId, java.util.Collection<Long> ids);
+
     long countByInvestigationCaseId(Long caseId);
 
     long countByDeviceId(Long deviceId);

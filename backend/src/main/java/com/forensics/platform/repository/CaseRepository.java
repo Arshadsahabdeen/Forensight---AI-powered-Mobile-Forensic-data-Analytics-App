@@ -11,6 +11,10 @@ import java.util.List;
 import java.time.Instant;
 
 public interface CaseRepository extends JpaRepository<InvestigationCase, Long>, JpaSpecificationExecutor<InvestigationCase> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from InvestigationCase c where c.id = :id")
+    java.util.Optional<InvestigationCase> lockForEvidenceImport(Long id);
+
     long countByStatus(CaseStatus status);
     long countByPriority(CasePriority priority);
     long countByCreatedAtBetween(Instant start, Instant end);

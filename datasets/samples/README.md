@@ -14,7 +14,7 @@ Import them into a case from **Case → Files & integrity → Import an extracti
 
 The platform decodes the simple schema below. Element names are case-insensitive. Records can sit directly under the root or inside container elements such as `<messages>`. An archive (`.ufdr` or `.zip`) is accepted when it contains such an XML file. `report.xml` is preferred, otherwise the first `.xml` entry is used.
 
-Proprietary vendor report formats (for example, Cellebrite's `report.xml` model/field structure) are **not** decoded natively.
+Common Cellebrite Physical Analyzer `report.xml` device and artifact fields are also supported. When a UFDR or ZIP contains referenced image or video files, the importer can verify shared media by hashing the archive members.
 
 ```xml
 <UFDR>

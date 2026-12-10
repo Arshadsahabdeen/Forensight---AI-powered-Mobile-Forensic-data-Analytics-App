@@ -6,6 +6,7 @@ import com.forensics.platform.entity.DeviceStatus;
 import com.forensics.platform.entity.EvidenceSourceFile;
 import com.forensics.platform.entity.InvestigationCase;
 import com.forensics.platform.repository.DeviceRepository;
+import com.forensics.platform.repository.CaseRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.Objects;
@@ -25,8 +26,11 @@ public class UFDRImportService {
 
     private final DeviceRepository deviceRepository;
 
-    public UFDRImportService(DeviceRepository deviceRepository) {
+    private final CaseRepository caseRepository;
+
+    public UFDRImportService(DeviceRepository deviceRepository, CaseRepository caseRepository) {
         this.deviceRepository = deviceRepository;
+        this.caseRepository = caseRepository;
     }
 
     public record Resolution(Device device, boolean created) {}
@@ -48,6 +52,8 @@ public class UFDRImportService {
 
         String imei = blankToNull(info.imei());
         if (imei != null) {
+            // Concurrent imports must resolve the same IMEI to one device in this case.
+            caseRepository.lockForEvidenceImport(investigationCase.getId()).orElseThrow();
             var existing = deviceRepository.findByInvestigationCaseIdAndImei(investigationCase.getId(), imei);
             if (existing.isPresent()) {
                 return new Resolution(existing.get(), false);
@@ -74,7 +80,10 @@ public class UFDRImportService {
     }
 
     private static String buildDeviceName(EvidenceExtractor.DeviceInfo info, String fileName) {
-        String name = ((info.brand() == null ? "" : info.brand().trim()) + " " + (info.model() == null ? "" : info.model().trim())).trim();
+        if (blankToNull(info.deviceName()) != null) return truncate(info.deviceName().trim(), 160);
+        String brand = blankToNull(info.brand());
+        if (brand == null) brand = blankToNull(info.manufacturer());
+        String name = ((brand == null ? "" : brand) + " " + (info.model() == null ? "" : info.model().trim())).trim();
         if (!name.isBlank()) {
             return truncate(name, 160);
         }

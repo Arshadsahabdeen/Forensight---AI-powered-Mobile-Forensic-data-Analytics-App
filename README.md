@@ -33,7 +33,7 @@ Access is checked on the server for every request. A user can only reach a case'
 ## Typical workflow
 
 1. **Create a case** and register the seized devices.
-2. **Upload extraction files** (`.xml`, `.ufdr`, `.zip`) in the case's *Files & integrity* tab. Hashes are recorded at upload.
+2. **Upload extraction files** (`.xml`, `.ufdr`, `.zip`) in the case's *Files & integrity* tab. Hashes are recorded at upload. Use **Batch import** to select up to 10 files, each up to 100 MB. Once processing settles, open a device pair under **Shared evidence** to inspect matching records from the selected reports.
 3. **Watch the import** on the *Processing* page. Failed jobs can be retried.
 4. **Explore** the records using evidence search, the timeline, the relationship explorer and the evidence assistant.
 5. **Curate**: bookmark records, add notes and record findings with their supporting evidence.
@@ -199,7 +199,7 @@ docker compose config -q         # compose validation
 
 ## Known limitations
 
-* Only the documented XML schema is decoded. Vendor-specific report formats (e.g. Cellebrite model/field XML) inside UFDR archives are not interpreted natively.
+* The importer supports the documented XML schema and common Cellebrite Physical Analyzer report fields. Unsupported artifact types and encrypted archives require a compatible export.
 * Evidence and correlation analysis load a case's records into memory, which suits cases up to tens of thousands of records. Larger datasets would need streaming or database-side aggregation.
 * The audit hash chain detects edits, deletions and reordering of chained rows, but not removal of the most recent rows (tail truncation) or changes by a database superuser who also recomputes the chain. Audit writes are serialized within one backend instance; multi-instance deployments would need a database-level lock.
 * Tokens are stored in browser localStorage (existing design). Production deployments should use HTTPS, and ideally HttpOnly cookies.

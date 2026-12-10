@@ -42,6 +42,7 @@ public class EvidenceFileService {
     private static final byte[] PNG_SIGNATURE = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
 
     private final EvidenceSourceFileRepository fileRepository;
+    private final com.forensics.platform.repository.CaseRepository caseRepository;
     private final ProcessingJobRepository jobRepository;
     private final DeviceRepository deviceRepository;
     private final AuditLogRepository auditLogRepository;
@@ -55,8 +56,9 @@ public class EvidenceFileService {
                                DeviceRepository deviceRepository, AuditLogRepository auditLogRepository,
                                EvidenceStorageService storageService, ProcessingJobService jobService,
                                CaseAccessService caseAccessService, AuditService auditService,
-                               ProcessingJobLogRepository jobLogRepository) {
+                               ProcessingJobLogRepository jobLogRepository, com.forensics.platform.repository.CaseRepository caseRepository) {
         this.fileRepository = fileRepository;
+        this.caseRepository = caseRepository;
         this.jobLogRepository = jobLogRepository;
         this.jobRepository = jobRepository;
         this.deviceRepository = deviceRepository;
@@ -72,7 +74,7 @@ public class EvidenceFileService {
      * The caller submits the job after this transaction commits.
      */
     @Transactional
-    public UploadResponse receive(Long caseId, Long deviceId, MultipartFile upload, Authentication authentication) {
+    public UploadResponse receive(Long caseId, Long deviceId, MultipartFile upload, boolean reuseExisting, Authentication authentication) {
         InvestigationCase investigationCase = caseAccessService.requireEditable(caseId, authentication);
         if (upload == null || upload.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a non-empty evidence file to upload");
@@ -105,9 +107,16 @@ public class EvidenceFileService {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "The upload could not be stored");
         }
 
+        caseRepository.lockForEvidenceImport(caseId).orElseThrow();
         var duplicate = fileRepository.findByInvestigationCaseIdAndSha256(caseId, stored.sha256());
         if (duplicate.isPresent()) {
             EvidenceSourceFile existing = duplicate.get();
+            if (reuseExisting && deviceId == null) {
+                auditService.record(AuditService.Entry.of(authentication.getName(), "EVIDENCE_FILE_ACCESSED",
+                        "Reused original file #" + existing.getId() + " for a batch import")
+                        .forCase(caseId).entity(ENTITY, existing.getId()));
+                return new UploadResponse(toResponse(existing), null, "Existing original reused.");
+            }
             auditService.record(new AuditService.Entry(null, authentication.getName(), "EVIDENCE_FILE_DUPLICATE_REJECTED",
                     "Rejected re-upload of '" + originalName + "' (SHA-256 " + stored.sha256() + ") matching file #" + existing.getId(),
                     false, caseId, ENTITY, String.valueOf(existing.getId()), null));

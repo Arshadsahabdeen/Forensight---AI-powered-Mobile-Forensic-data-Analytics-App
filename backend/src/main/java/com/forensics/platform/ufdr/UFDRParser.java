@@ -22,7 +22,7 @@ import java.util.zip.ZipFile;
 /**
  * Reads evidence from a stored original file. XML files are parsed directly; .ufdr/.zip archives
  * are opened through the ZIP central directory so that nothing is extracted to disk (no path
- * traversal) and only the selected XML entry is decompressed, under a strict size limit.
+ * traversal). The selected XML and referenced attachments are read under separate size limits.
  */
 @Component
 public class UFDRParser {
@@ -40,7 +40,7 @@ public class UFDRParser {
         this.maxArchiveEntries = maxArchiveEntries;
     }
 
-    public record ParsedSource(EvidenceExtractor.ExtractionResult extraction, String xmlEntryName, List<String> notes) {}
+    public record ParsedSource(EvidenceExtractor.ExtractionResult extraction, String xmlEntryName, List<String> notes, MediaFingerprints fingerprints) {}
 
     /**
      * Determines the source format from the file name and leading bytes.
@@ -68,7 +68,7 @@ public class UFDRParser {
         if (format == EvidenceSourceFile.SourceFormat.XML) {
             try (InputStream input = new LimitedInputStream(new BufferedInputStream(Files.newInputStream(storedFile)), maxXmlBytes)) {
                 Document document = XMLParser.parse(input);
-                return new ParsedSource(EvidenceExtractor.extract(document), null, List.of());
+                return new ParsedSource(EvidenceExtractor.extract(document), null, List.of(), MediaFingerprints.reportedOnly());
             }
         }
         return parseArchive(storedFile);
@@ -109,7 +109,9 @@ public class UFDRParser {
             }
             try (InputStream input = new LimitedInputStream(new BufferedInputStream(zip.getInputStream(selected)), maxXmlBytes)) {
                 Document document = XMLParser.parse(input);
-                return new ParsedSource(EvidenceExtractor.extract(document), safeName(selected.getName()), notes);
+                var report = EvidenceExtractor.extract(document);
+                var fingerprints = MediaFingerprints.readArchive(zip, selected.getName(), report.records(), notes);
+                return new ParsedSource(report, safeName(selected.getName()), notes, fingerprints);
             }
         } catch (ZipException ex) {
             throw new EvidenceFormatException("The archive is corrupt or not a valid ZIP file.");

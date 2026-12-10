@@ -1,6 +1,9 @@
 package com.forensics.platform.repository;
 
 import com.forensics.platform.entity.Evidence;
+import com.forensics.platform.entity.TimestampStatus;
+import jakarta.persistence.QueryHint;
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -14,9 +17,50 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 public interface EvidenceRepository
         extends JpaRepository<Evidence, Long>, JpaSpecificationExecutor<Evidence> {
+    interface BatchRecord {
+        Long getEvidenceId();
+        Long getDeviceId();
+        Long getFileId();
+        String getArtifactType();
+        String getSource();
+        String getTarget();
+        String getPhoneNumber();
+        String getContent();
+        String getApplicationSource();
+        String getCommunicationGroup();
+        Instant getEventTime();
+        TimestampStatus getTimestampStatus();
+        String getSourceRecordRef();
+        String getMediaSha256();
+        boolean getMediaHashVerified();
+    }
+
+    String BATCH_FIELDS = """
+            e.id as evidenceId, e.device.id as deviceId,
+            e.artifactType as artifactType, e.source as source, e.target as target,
+            e.phoneNumber as phoneNumber, e.content as content, e.applicationSource as applicationSource,
+            e.communicationGroup as communicationGroup, e.eventTime as eventTime, e.timestampStatus as timestampStatus
+            """;
+    String BATCH_ARTIFACTS = """
+            and e.artifactType in ('CONTACT', 'CALL', 'CHAT', 'SMS', 'EMAIL', 'ACCOUNT', 'PHOTO', 'VIDEO', 'WIFI_LOCATION')
+            order by e.id
+            """;
+
+    @QueryHints(@QueryHint(name = "org.hibernate.fetchSize", value = "512"))
+    @Query("select e.sourceFile.id as fileId, e.sourceRecordRef as sourceRecordRef, "
+            + " e.mediaSha256 as mediaSha256, e.mediaHashVerified as mediaHashVerified, " + BATCH_FIELDS
+            + " from Evidence e where e.sourceFile.id in :fileIds " + BATCH_ARTIFACTS)
+    Stream<BatchRecord> streamBatchRecords(@Param("fileIds") Collection<Long> fileIds);
+
+    @QueryHints(@QueryHint(name = "org.hibernate.fetchSize", value = "512"))
+    @Query("select o.fileId as fileId, o.sourceRecordRef as sourceRecordRef, "
+            + " o.mediaSha256 as mediaSha256, o.mediaHashVerified as mediaHashVerified, " + BATCH_FIELDS
+            + " from EvidenceOccurrence o join Evidence e on o.evidenceId = e.id where o.fileId in :fileIds " + BATCH_ARTIFACTS)
+    Stream<BatchRecord> streamBatchDuplicates(@Param("fileIds") Collection<Long> fileIds);
 
     @Override
     @EntityGraph(attributePaths = {"device", "device.investigationCase", "sourceFile"})
@@ -82,8 +126,17 @@ public interface EvidenceRepository
 
     boolean existsByDeviceIdAndRecordHash(Long deviceId, String recordHash);
 
-    @Query("select e.recordHash from Evidence e where e.device.id = :deviceId and e.recordHash is not null")
-    List<String> findRecordHashesForDevice(@Param("deviceId") Long deviceId);
+    interface StoredRecordHash {
+        Long getId();
+        String getHash();
+        Long getFileId();
+    }
+
+    @Query("""
+            select e.id as id, e.recordHash as hash, e.sourceFile.id as fileId
+            from Evidence e where e.device.id = :deviceId and e.recordHash is not null order by e.id
+            """)
+    List<StoredRecordHash> findRecordHashesForDevice(@Param("deviceId") Long deviceId);
 
     long countByCreatedAtBetween(Instant start, Instant end);
 

@@ -91,7 +91,7 @@ public class UFDRService {
 
             jobService.progress(jobId, 60, "Saving records and normalizing evidence");
             EvidenceImportService.ImportOutcome outcome = importService.persist(context.fileId(), parsed.extraction(),
-                    context.actor(), context.reprocess());
+                    context.actor(), context.reprocess(), parsed.fingerprints());
 
             String summary = context.reprocess()
                     ? "Reprocessed preserved original: " + outcome.recordsEnriched() + " existing record(s) enriched, "

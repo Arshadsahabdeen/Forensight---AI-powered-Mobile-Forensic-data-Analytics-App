@@ -15,24 +15,16 @@ import { Drawer } from '../../components/ui/Dialog';
 import { HashValue } from '../../components/ui/PageHeader';
 import { formatBytes, formatUtc, humanize } from '../../lib/format';
 import type { CaseDetail, EvidenceFile } from '../../types/api';
+import { BatchImport, hasRecentBatch } from './BatchImport';
+import { ACCEPTED_EXTENSIONS, validateUpload } from './uploadValidation';
 
-export const ACCEPTED_EXTENSIONS = ['.xml', '.ufdr', '.zip'];
-export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
-
-/** Client-side pre-check; the server re-validates extension, content signature and size. */
-export function validateUpload(file: File | null): string | null {
-  if (!file) return 'Choose a file to upload.';
-  const lower = file.name.toLowerCase();
-  if (!ACCEPTED_EXTENSIONS.some((ext) => lower.endsWith(ext))) return 'Only .xml, .ufdr and .zip extraction files are supported.';
-  if (file.size === 0) return 'The selected file is empty.';
-  if (file.size > MAX_UPLOAD_BYTES) return `The file is ${formatBytes(file.size)}; the maximum is ${formatBytes(MAX_UPLOAD_BYTES)}.`;
-  return null;
-}
+export { validateUpload } from './uploadValidation';
 
 export function EvidenceFilesPanel({ caseId, canEdit, devices }: { caseId: number; canEdit: boolean; devices: CaseDetail['devices'] }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [batchMode, setBatchMode] = useState(() => hasRecentBatch(caseId));
   const [file, setFile] = useState<File | null>(null);
   const [deviceId, setDeviceId] = useState('');
   const [uploadError, setUploadError] = useState('');
@@ -42,7 +34,8 @@ export function EvidenceFilesPanel({ caseId, canEdit, devices }: { caseId: numbe
   const files = useQuery({
     queryKey: ['evidence-files', caseId],
     queryFn: () => getEvidenceFiles(caseId),
-    refetchInterval: (query) => (query.state.data?.some((f) => f.processingStatus === 'RECEIVED' || f.processingStatus === 'PROCESSING') ? 2000 : false)
+    refetchInterval: (query) => (query.state.data?.some((f) => f.processingStatus === 'RECEIVED' || f.processingStatus === 'PROCESSING'
+      || f.latestJob?.status === 'QUEUED' || f.latestJob?.status === 'RUNNING') ? 2000 : false)
   });
 
   const refreshCase = () => {
@@ -131,11 +124,21 @@ export function EvidenceFilesPanel({ caseId, canEdit, devices }: { caseId: numbe
 
   return (
     <div className="space-y-6">
-      {canEdit && (
+      {(canEdit || batchMode) && (
         <Card>
-          <CardHeader title="Import an extraction file" description="Supported: platform XML schema (.xml) or a .ufdr/.zip archive containing it. Up to 100 MB." />
+          <CardHeader title="Import extractions" description="UFDR, ZIP or XML · Up to 100 MB per file"
+            actions={canEdit && (
+              <div className="flex flex-wrap gap-1" role="group" aria-label="Import mode">
+                <Button size="sm" variant={batchMode ? 'ghost' : 'secondary'} aria-pressed={!batchMode} disabled={upload.isPending} onClick={() => setBatchMode(false)}>Single file</Button>
+                <Button size="sm" variant={batchMode ? 'secondary' : 'ghost'} aria-pressed={batchMode} disabled={upload.isPending} onClick={() => setBatchMode(true)}>Batch import</Button>
+              </div>
+            )} />
           <CardBody>
-            <form onSubmit={submit} className="grid items-end gap-4 md:grid-cols-[1fr_240px_auto]">
+            <div hidden={!batchMode}>
+              <BatchImport caseId={caseId} canEdit={canEdit} active={batchMode} devices={devices} files={files.data}
+                filesError={files.isError} refreshFiles={() => void files.refetch()} refreshCase={refreshCase} />
+            </div>
+            {canEdit && !batchMode && <form onSubmit={submit} className="grid items-end gap-4 md:grid-cols-[1fr_240px_auto]">
               <Field label="File" error={uploadError || undefined} hint={file ? `${file.name} · ${formatBytes(file.size)}` : 'The original is stored read-only and hashed with SHA-256 on arrival.'}>
                 {(props) => (
                   <input {...props} ref={inputRef} type="file" accept={ACCEPTED_EXTENSIONS.join(',')} onChange={onFile}
@@ -153,7 +156,7 @@ export function EvidenceFilesPanel({ caseId, canEdit, devices }: { caseId: numbe
               <Button type="submit" loading={upload.isPending} disabled={!file || Boolean(uploadError)} icon={<UploadCloud className="h-4 w-4" />}>
                 {upload.isPending ? (progress < 100 ? `Uploading ${progress}%` : 'Processing…') : 'Upload'}
               </Button>
-            </form>
+            </form>}
           </CardBody>
         </Card>
       )}
