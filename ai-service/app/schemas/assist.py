@@ -45,6 +45,22 @@ class AssistRequest(BaseModel):
     task: Task
     question: str = Field(default="", max_length=1000)
     records: list[EvidenceRecord] = Field(default_factory=list, max_length=500)
+    semanticIds: list[int] = Field(default_factory=list, max_length=20)
+
+
+class SemanticRecord(BaseModel):
+    id: int
+    text: str = Field(min_length=1, max_length=1200)
+
+
+class SemanticRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=1000)
+    records: list[SemanticRecord] = Field(min_length=1, max_length=500)
+
+
+class SemanticMatch(BaseModel):
+    id: int
+    score: float
 
 
 class Statement(BaseModel):

@@ -89,6 +89,24 @@ def test_local_copilot_shows_plain_language_highlights_and_keeps_citations():
     assert {citation["evidenceId"] for citation in result["citations"]} == {11, 12}
 
 
+def test_local_copilot_combines_meaning_and_keyword_matches_using_only_supplied_ids():
+    payload = {
+        "task": "ask", "question": "What mentions automobile collection?",
+        "records": [
+            {"id": 21, "type": "SMS", "content": "Come pick up the car after work."},
+            {"id": 22, "type": "SMS", "content": "The automobile is still in the garage."},
+            {"id": 23, "type": "SMS", "content": "I bought a loaf of bread."},
+        ],
+        "semanticIds": [999, 21, 21],
+    }
+    client = TestClient(app)
+    result = client.post("/v1/assist/local", json=payload).json()
+    assert {citation["evidenceId"] for citation in result["citations"]} == {21, 22}
+    payload["question"] = "What does evidence #23 say?"
+    result = client.post("/v1/assist/local", json=payload).json()
+    assert [citation["evidenceId"] for citation in result["citations"]] == [23]
+
+
 def test_extractive_ask_reports_location_time_and_coordinates_from_explicit_record():
     response = TestClient(app).post("/v1/assist", json={
         "task": "ask", "question": "Where and when did evidence item #21 record the location?",

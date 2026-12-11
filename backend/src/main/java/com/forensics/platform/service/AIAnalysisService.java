@@ -7,8 +7,12 @@ import com.forensics.platform.dto.AIAnalysisResponse.Citation;
 import com.forensics.platform.dto.AIAnalysisResponse.EntityMention;
 import com.forensics.platform.dto.AIAnalysisResponse.Statement;
 import com.forensics.platform.dto.CaseAnalysisResponse;
+import com.forensics.platform.dto.GeoDtos.Filters;
+import com.forensics.platform.dto.GeoDtos.Point;
 import com.forensics.platform.entity.Evidence;
+import com.forensics.platform.entity.TimestampStatus;
 import com.forensics.platform.repository.EvidenceRepository;
+import com.forensics.platform.repository.GeoRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,6 +27,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -56,6 +62,21 @@ public class AIAnalysisService {
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern BRACKET_CITATION = Pattern.compile("\\[(\\d{1,12})]");
+    private static final Pattern IDENTIFIER_QUERY = Pattern.compile(
+            "(?:\\b\\d{7,}\\b|\\+\\d[\\d ().-]{6,}\\d|[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}|\\b[\\w-]+\\.(?:ufdr|xml|zip|jpg|png|mp4|pdf)\\b)",
+            Pattern.CASE_INSENSITIVE);
+    private static final int SEMANTIC_SCAN_LIMIT = 1500;
+    private static final int SEMANTIC_BATCH_SIZE = 500;
+    private static final int SEMANTIC_RESULT_LIMIT = 12;
+    private static final int PROXIMITY_WINDOW_MINUTES = 15;
+    private static final int PROXIMITY_DISTANCE_METERS = 100;
+    private static final int PROXIMITY_POINT_LIMIT = 2000;
+    private static final DateTimeFormatter PROXIMITY_TIME = DateTimeFormatter
+            .ofPattern("d MMM uuuu 'at' HH:mm:ss 'UTC'", Locale.ENGLISH).withZone(ZoneOffset.UTC);
+    private static final Pattern PROXIMITY_QUERY = Pattern.compile(
+            "\\b(?:near(?:by)?|close|co[- ]?occurr\\w*|proximity)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern CALL_REFERENCE = Pattern.compile(
+            "\\bcall(?:\\s+(?:record|evidence))?\\s+#?(\\d{1,18})\\b", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern RECORD_ID = Pattern.compile(
             "\\b(?:evidence(?:\\s+(?:item|record))?|record|artifact)\\s+(?:(?:id|number|no\\.)\\s*)?[:#]?\\s*([0-9]{1,18})\\b"
@@ -64,6 +85,7 @@ public class AIAnalysisService {
 
     private final CaseAnalysisService caseAnalysis;
     private final EvidenceRepository evidenceRepository;
+    private final GeoRepository locations;
     private final CaseAccessService caseAccessService;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
@@ -74,12 +96,13 @@ public class AIAnalysisService {
     private final boolean geminiCopilot;
 
     public AIAnalysisService(EvidenceRepository evidenceRepository, CaseAccessService caseAccessService, AuditService auditService,
-                             ObjectMapper objectMapper, CaseAnalysisService caseAnalysis,
+                             ObjectMapper objectMapper, CaseAnalysisService caseAnalysis, GeoRepository locations,
                              @Value("${app.ai.service-url:http://localhost:8000}") String serviceUrl,
                              @Value("${app.ai.timeout-seconds:60}") long timeoutSeconds,
                              @Value("${app.ai.max-records:150}") int defaultMaxRecords,
                              @Value("${app.ai.gemini-copilot:false}") boolean geminiCopilot) {
         this.evidenceRepository = evidenceRepository;
+        this.locations = locations;
         this.caseAnalysis = caseAnalysis;
         this.caseAccessService = caseAccessService;
         this.auditService = auditService;
@@ -115,6 +138,15 @@ public class AIAnalysisService {
         String retrievalQuestion = localOnly && FOLLOW_UP.matcher(question).find()
                 ? previousQuestions.stream().filter(prior -> !FOLLOW_UP.matcher(prior).find()).findFirst().orElse(question)
                 : question;
+        var call = CALL_REFERENCE.matcher(retrievalQuestion);
+        if (localOnly && PROXIMITY_QUERY.matcher(retrievalQuestion).find() && call.find()) {
+            long callId = Long.parseLong(call.group(1));
+            if (!call.find()) {
+                var response = answerCallProximity(caseId, callId);
+                auditQuery(caseId, question, response, authentication);
+                return response;
+            }
+        }
         var sections = request.task() == AIAnalysisResponse.Task.ASK && request.deviceId() == null
                 ? overviewSections(retrievalQuestion) : List.<String>of();
         if (!sections.isEmpty()) {
@@ -128,6 +160,22 @@ public class AIAnalysisService {
                 .filter(e -> request.deviceId() == null || Objects.equals(e.getDevice().getId(), request.deviceId()))
                 .toList();
         List<Evidence> selected = select(all, retrievalQuestion, request.task(), maxRecords);
+        List<Long> semanticIds = List.of();
+        String semanticLimitation = null;
+        if (localOnly && !terms(retrievalQuestion).isEmpty()
+                && !RECORD_ID.matcher(retrievalQuestion).find() && !IDENTIFIER_QUERY.matcher(retrievalQuestion).find()) {
+            var matches = semanticMatches(all, selected, retrievalQuestion);
+            semanticIds = matches.ids();
+            semanticLimitation = matches.limitation();
+            if (!semanticIds.isEmpty()) {
+                var combined = new LinkedHashMap<Long, Evidence>();
+                selected.forEach(record -> combined.put(record.getId(), record));
+                var matchedIds = new HashSet<>(semanticIds);
+                all.stream().filter(record -> matchedIds.contains(record.getId()))
+                        .forEach(record -> combined.putIfAbsent(record.getId(), record));
+                selected = List.copyOf(combined.values());
+            }
+        }
 
         AIAnalysisResponse response;
         if (selected.isEmpty()) {
@@ -138,12 +186,72 @@ public class AIAnalysisService {
                     List.of("The assistant only answers from matching evidence records; it does not guess."),
                     DISCLAIMER, 0, all.size(), 0, Instant.now());
         } else {
-            response = callAiService(request.task(), retrievalQuestion, selected, all.size(), localOnly);
+            response = callAiService(request.task(), retrievalQuestion, selected, all.size(), localOnly, semanticIds);
+        }
+        if (semanticLimitation != null) {
+            var limitations = new ArrayList<>(response.limitations());
+            limitations.add(semanticLimitation);
+            response = new AIAnalysisResponse(response.task(), response.engine(), response.model(), response.status(),
+                    response.answer(), response.answerIsAiGenerated(), response.statements(), response.citations(),
+                    response.entities(), List.copyOf(limitations), response.disclaimer(), response.evidenceConsidered(),
+                    response.evidenceAvailable(), response.droppedUngroundedItems(), response.generatedAt());
         }
 
         if (localOnly && geminiCopilot) response = converse(question, previousQuestions, response);
         auditQuery(caseId, question, response, authentication);
         return response;
+    }
+
+    private AIAnalysisResponse answerCallProximity(long caseId, long callId) {
+        var anchor = evidenceRepository.findByIdAndDeviceInvestigationCaseId(callId, caseId)
+                .filter(record -> "CALL".equals(EvidenceCategories.normalizeType(record.getArtifactType())));
+        if (anchor.isEmpty()) {
+            return proximityResponse("Call #" + callId + " was not found in this case.", List.of(), List.of(), List.of(), 0);
+        }
+        var record = anchor.get();
+        var citations = new LinkedHashMap<Long, Citation>();
+        citations.put(callId, citation(record, "Call used to choose the search window"));
+        if (record.getEventTime() == null || record.getTimestampStatus() != TimestampStatus.EXACT) {
+            return proximityResponse("This call has no exact timestamp for a location comparison.", List.of(),
+                    List.copyOf(citations.values()), List.of(), 0);
+        }
+        var time = record.getEventTime();
+        var window = Duration.ofMinutes(PROXIMITY_WINDOW_MINUTES);
+        var points = locations.points(caseId, new Filters(null, null, time.minus(window), time.plus(window), null),
+                0, PROXIMITY_POINT_LIMIT + 1);
+        var exact = points.stream().limit(PROXIMITY_POINT_LIMIT).filter(point -> "EXACT".equals(point.timestampStatus())).toList();
+        var matches = GeoAnalysis.coOccurrences(exact, PROXIMITY_DISTANCE_METERS, PROXIMITY_WINDOW_MINUTES, 0, 3);
+        var statements = new ArrayList<Statement>();
+        for (var pair : matches.items()) {
+            Point first = pair.first();
+            Point second = pair.second();
+            String detail = String.format(Locale.ROOT, "%s and %s recorded locations %.0f m and %d sec apart.",
+                    first.deviceName(), second.deviceName(), pair.distanceMeters(), pair.timeDifferenceSeconds());
+            statements.add(new Statement(detail, "AGGREGATE", java.util.stream.Stream.of(callId, first.evidenceId(),
+                    second.evidenceId()).distinct().toList()));
+            for (Point point : List.of(first, second)) {
+                citations.putIfAbsent(point.evidenceId(), new Citation(point.evidenceId(), "Recorded device location",
+                        point.title(), point.artifactType(), point.timestamp(), point.deviceName()));
+            }
+        }
+        boolean incomplete = points.size() > PROXIMITY_POINT_LIMIT || matches.truncated();
+        var limitations = new ArrayList<>(List.of("Compared exact device timestamps within 15 minutes on either side of "
+                + "the call, using a 100 m distance and 15 minute separation threshold. Locations are tied to devices."));
+        if (incomplete) limitations.add("This search reached its analysis limit. Additional matches may exist.");
+        String answer;
+        if (!statements.isEmpty()) answer = "Nearby device locations were recorded around the call on "
+                + PROXIMITY_TIME.format(time) + ".";
+        else if (exact.stream().map(Point::deviceId).distinct().limit(2).count() < 2)
+            answer = "The search found exact location timestamps for fewer than two case devices around this call.";
+        else answer = "No nearby device locations met the search thresholds around this call.";
+        return proximityResponse(answer, statements, List.copyOf(citations.values()), limitations, exact.size());
+    }
+
+    private static AIAnalysisResponse proximityResponse(String answer, List<Statement> statements, List<Citation> citations,
+                                                        List<String> limitations, int locationsChecked) {
+        int checked = locationsChecked + (citations.isEmpty() ? 0 : 1);
+        return new AIAnalysisResponse("ASK", "case-analysis", null, statements.isEmpty() ? "NO_EVIDENCE" : "COMPLETED",
+                answer, false, statements, citations, List.of(), limitations, DISCLAIMER, checked, checked, 0, Instant.now());
     }
 
     private AIAnalysisResponse converse(String question, List<String> previousQuestions, AIAnalysisResponse local) {
@@ -392,12 +500,64 @@ public class AIAnalysisService {
 
     // ------------------------------------------------------------------ AI service call and grounding
 
+    private record SemanticResults(List<Long> ids, String limitation) {}
+
+    private SemanticResults semanticMatches(List<Evidence> all, List<Evidence> lexical, String question) {
+        Map<Long, String> candidates = new LinkedHashMap<>();
+        for (List<Evidence> records : List.of(lexical, all)) {
+            for (Evidence record : records) {
+                if (record.getContent() == null || record.getContent().isBlank() || candidates.containsKey(record.getId())) continue;
+                if (candidates.size() > SEMANTIC_SCAN_LIMIT) break;
+                candidates.put(record.getId(), truncate(record.getContent(), 1200));
+            }
+        }
+        String limitation = candidates.size() > SEMANTIC_SCAN_LIMIT
+                ? "Semantic search covered up to " + SEMANTIC_SCAN_LIMIT + " text records. Keyword search covered the full case."
+                : null;
+        var unavailable = new SemanticResults(List.of(), "Semantic search was unavailable. Keyword results are shown.");
+        var rows = candidates.entrySet().stream().limit(SEMANTIC_SCAN_LIMIT)
+                .map(entry -> Map.of("id", entry.getKey(), "text", entry.getValue())).toList();
+        var scores = new HashMap<Long, Double>();
+        long deadline = System.nanoTime() + Duration.ofSeconds(Math.min(25, timeout.toSeconds())).toNanos();
+        try {
+            for (int from = 0; from < rows.size(); from += SEMANTIC_BATCH_SIZE) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) return unavailable;
+                var batch = rows.subList(from, Math.min(from + SEMANTIC_BATCH_SIZE, rows.size()));
+                var allowed = batch.stream().map(row -> row.get("id")).collect(Collectors.toSet());
+                var request = HttpRequest.newBuilder(URI.create(serviceUrl + "/v1/assist/semantic"))
+                        .timeout(Duration.ofNanos(remaining))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(
+                                Map.of("question", question, "records", batch))))
+                        .build();
+                var response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                if (response.statusCode() != 200) return unavailable;
+                for (JsonNode match : objectMapper.readTree(response.body())) {
+                    long id = match.path("id").asLong();
+                    double score = match.path("score").asDouble(Double.NaN);
+                    if (allowed.contains(id) && Double.isFinite(score)) scores.merge(id, score, Math::max);
+                }
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return unavailable;
+        } catch (java.io.IOException failed) {
+            return unavailable;
+        }
+        var ids = scores.entrySet().stream()
+                .sorted(Map.Entry.<Long, Double>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+                .limit(SEMANTIC_RESULT_LIMIT).map(Map.Entry::getKey).toList();
+        return new SemanticResults(ids, limitation);
+    }
+
     private AIAnalysisResponse callAiService(AIAnalysisResponse.Task task, String question, List<Evidence> selected, int available,
-                                             boolean localOnly) {
+                                             boolean localOnly, List<Long> semanticIds) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("task", task.name().toLowerCase(Locale.ROOT));
         body.put("question", question);
         body.put("records", selected.stream().map(AIAnalysisService::toPayload).toList());
+        if (!semanticIds.isEmpty()) body.put("semanticIds", semanticIds);
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(serviceUrl + (localOnly ? "/v1/assist/local" : "/v1/assist")))
                     .timeout(timeout)

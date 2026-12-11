@@ -73,6 +73,9 @@ public interface EvidenceRepository
     @EntityGraph(attributePaths = {"device", "device.investigationCase", "sourceFile"})
     Optional<Evidence> findWithDetailsById(Long id);
 
+    @EntityGraph(attributePaths = {"device", "sourceFile"})
+    Optional<Evidence> findByIdAndDeviceInvestigationCaseId(Long id, Long caseId);
+
     @EntityGraph(attributePaths = {"device", "device.investigationCase", "sourceFile"})
     List<Evidence> findByIdIn(Collection<Long> ids);
 

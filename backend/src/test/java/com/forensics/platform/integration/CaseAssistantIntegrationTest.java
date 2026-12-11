@@ -1,7 +1,9 @@
 package com.forensics.platform.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.forensics.platform.repository.EvidenceRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 
 import java.nio.charset.StandardCharsets;
@@ -14,6 +16,40 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class CaseAssistantIntegrationTest extends IntegrationTestSupport {
+
+    @Autowired
+    private EvidenceRepository evidence;
+
+    @Test
+    void copilotComparesLocationsAroundAnExactCallAndRejectsACallInAnotherCase() throws Exception {
+        String adminToken = admin();
+        String investigatorToken = otherInvestigator();
+        long assigned = createCase(adminToken, "Maya Khan");
+        long other = createCase(adminToken, "Aarav Sharma");
+        byte[] first = new String(fixture("North", "13:00", "77.5946"), StandardCharsets.UTF_8)
+                .replace("</UFDR>", """
+                        <call><number>+12025550101</number><timestamp>2026-10-06T13:00:00Z</timestamp></call>
+                        </UFDR>
+                        """).getBytes(StandardCharsets.UTF_8);
+        assertThat(upload(adminToken, assigned, "north.xml", first).getResponse().getStatus()).isEqualTo(202);
+        assertThat(upload(adminToken, assigned, "south.xml", fixture("South", "13:07", "77.5949"))
+                .getResponse().getStatus()).isEqualTo(202);
+        assertThat(upload(adminToken, other, "elsewhere.xml", first).getResponse().getStatus()).isEqualTo(202);
+        var call = evidence.findAllForCase(assigned).stream().filter(record -> "CALL".equals(record.getArtifactType()))
+                .findFirst().orElseThrow();
+        var outsideCall = evidence.findAllForCase(other).stream().filter(record -> "CALL".equals(record.getArtifactType()))
+                .findFirst().orElseThrow();
+        String endpoint = "/api/v1/cases/" + assigned + "/copilot";
+        String prompt = "{\"question\":\"Were any devices near each other around call #%d?\"}";
+        mvc.perform(auth(post(endpoint).contentType(MediaType.APPLICATION_JSON).content(prompt.formatted(call.getId())),
+                        investigatorToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.statements[0].evidenceIds.length()").value(3));
+        mvc.perform(auth(post(endpoint).contentType(MediaType.APPLICATION_JSON).content(prompt.formatted(outsideCall.getId())),
+                        investigatorToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("NO_EVIDENCE"))
+                .andExpect(jsonPath("$.citations").isEmpty());
+    }
 
     @Test
     void briefingCitesItsEvidenceAndComparesOnlyAccessibleCases() throws Exception {

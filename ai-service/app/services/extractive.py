@@ -163,6 +163,16 @@ def run(request: AssistRequest, note: str | None = None, *, concise: bool = Fals
             matched = [records_by_id[record_id] for record_id in record_ids if record_id in records_by_id]
         elif terms:
             matched = _rank_question_records(list(records_by_id.values()), terms)
+            semantic = [records_by_id[value] for value in dict.fromkeys(request.semanticIds) if value in records_by_id] if concise else []
+            if semantic:
+                # Reciprocal rank fusion gives records found by both searches a boost.
+                scores: dict[int, float] = defaultdict(float)
+                for ranking in (matched, semantic):
+                    for rank, record in enumerate(ranking, start=1):
+                        scores[record.id] += 1 / (20 + rank)
+                matched = [records_by_id[value] for value in sorted(scores, key=lambda value: -scores[value])]
+                limitations[0] = ("Hybrid search combines keyword and local semantic matches. "
+                                  "Related wording is a lead. The cited records supply the details.")
         elif request.question.strip() and len(records_by_id) == 1:
             matched = list(records_by_id.values())
         else:

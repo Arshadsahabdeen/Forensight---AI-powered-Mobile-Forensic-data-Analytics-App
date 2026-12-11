@@ -75,9 +75,10 @@ export function CopilotDock() {
             }} />}
           </Field>
           <div role="log" aria-label="Copilot conversation" className="min-h-0 flex-1 space-y-4 overflow-y-auto">
-            {!exchanges?.length && <p className="text-sm text-slate-600">
-              Select a case and ask about its imported evidence. Try asking who appears in the case records.
-            </p>}
+            {!exchanges?.length && <div className="space-y-2 text-sm text-slate-600">
+              <p>Select a case and ask about its imported evidence.</p>
+              <p>To compare locations around a call, try “Were any devices near each other around call #123?” Use the call’s evidence number.</p>
+            </div>}
             {exchanges?.map(({ question: asked, result }, index) => {
               const ids = [...new Set([...result.citations.map((citation) => citation.evidenceId),
                 ...result.statements.flatMap((statement) => statement.evidenceIds)])];
@@ -93,6 +94,10 @@ export function CopilotDock() {
                       </div>
                       : <p key={i} className="whitespace-pre-wrap break-words leading-relaxed">{paragraph}</p>;
                   })}
+                  {result.engine === 'case-analysis' && result.statements.length > 0 &&
+                    <ul className="list-disc space-y-1 pl-4">
+                      {result.statements.map((statement, i) => <li key={i}>{statement.text}</li>)}
+                    </ul>}
                   {ids.length > 0 && <details className="group border-t border-slate-200 pt-2">
                     <summary className="flex cursor-pointer list-none items-center gap-2 rounded py-1 text-xs font-medium text-slate-700">
                       <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
@@ -109,6 +114,12 @@ export function CopilotDock() {
                   </details>}
                   {result.engine === 'gemini' && <p className="text-xs text-slate-600">Answered by Gemini</p>}
                   {result.status === 'FALLBACK' && <p className="text-xs text-slate-600">Showing local keyword matches.</p>}
+                  {result.limitations.length > 0 && <details className="text-xs text-slate-600">
+                    <summary className="cursor-pointer py-1">How this was checked</summary>
+                    <ul className="list-disc space-y-1 pl-4">
+                      {result.limitations.map((limitation, i) => <li key={i}>{limitation}</li>)}
+                    </ul>
+                  </details>}
                 </div>
               </article>;
             })}
